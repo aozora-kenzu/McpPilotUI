@@ -36,7 +36,7 @@ public partial class SetupViewModel : ObservableObject
         AllowedRoots = string.Empty;
         McpPort = parent.McpPort;
         McpPortText = parent.McpPort.ToString();
-        RefreshLoginStatus();
+        _ = RefreshLoginStatusAsync();
     }
 
     // --- Wizard state ---
@@ -79,13 +79,20 @@ public partial class SetupViewModel : ObservableObject
     /// <summary>Login status shown on the wizard's tunnel step.</summary>
     [ObservableProperty] private string _loginStatusText = "Not logged in yet";
 
+    /// <summary>
+    /// v0.3.5: actually verifies the login with `cloudflared tunnel list`
+    /// instead of only checking that cert.pem exists. The old version
+    /// said "logged in" whenever the file was there, so pressing
+    /// "Check login status" looked like it did nothing.
+    /// </summary>
     [RelayCommand]
-    private void RefreshLoginStatus()
+    private async Task RefreshLoginStatusAsync()
     {
-        IsLoggedIn = CloudflareAuth.HasCert;
-        LoginStatusText = IsLoggedIn
-            ? "Logged in to Cloudflare (" + CloudflareAuth.CertLocation + ")"
-            : "Not logged in yet — press \"Login Cloudflare\" and log in in your browser.";
+        LoginStatusText = "Checking login status…";
+        var (ok, detail) = await CloudflareAuth.CheckLoginAsync(m => Log("Setup", m));
+        IsLoggedIn = ok;
+        LoginStatusText = detail;
+        Log("Setup", detail);
     }
 
     // --- Log (own list, also mirrored to the Dashboard log) ---
@@ -169,7 +176,7 @@ public partial class SetupViewModel : ObservableObject
             var items = await _tools.CheckAsync();
             ToolItems = new ObservableCollection<PrereqItem>(items);
             ToolsReady = items.All(i => i.Ok);
-            RefreshLoginStatus();
+            await RefreshLoginStatusAsync();
             Log("Setup", "Tool check done: " + items.Count(i => i.Ok) + "/" + items.Count + " ready in data\\.");
             if (!ToolsReady)
             {
@@ -403,7 +410,7 @@ public partial class SetupViewModel : ObservableObject
             var (ok, detail) = await _setup.CloudflareLoginAsync(m => Log("Setup", m));
             Log("Setup", detail);
             ProgressText = detail;
-            RefreshLoginStatus();
+            await RefreshLoginStatusAsync();
         }
         finally
         {

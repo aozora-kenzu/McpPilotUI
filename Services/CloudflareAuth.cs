@@ -530,5 +530,160 @@ public static class CloudflareAuth
 
         return (copied, copied + " file(s) copied from " + LegacyDir + " to data\\cloudflared.");
     }
+
+    /// <summary>
+    /// Reads the MCP server AUTH_SECRET from the repo's .state\auth_secret
+    /// file (created when the MCP server starts). Portable repo first,
+    /// legacy C:\mcp\... second. Returns null when no secret exists yet
+    /// (MCP never started). The value is NEVER logged — callers must only
+    /// show a censored version on screen and copy the full value only
+    /// when the user presses Copy.
+    /// </summary>
+    public static string? TryReadMcpAuthSecret(string repoPath)
+    {
+        foreach (var dir in new[] { repoPath, @"C:\mcp\antigravity-gemini-mcp" })
+        {
+            if (string.IsNullOrWhiteSpace(dir))
+            {
+                continue;
+            }
+
+            var path = Path.Combine(dir, ".state", "auth_secret");
+            try
+            {
+                if (File.Exists(path))
+                {
+                    var secret = File.ReadAllText(path).Trim();
+                    if (!string.IsNullOrWhiteSpace(secret))
+                    {
+                        return secret;
+                    }
+                }
+            }
+            catch
+            {
+                // Unreadable secret file: treat as not available.
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Reads the tunnel ID + domain from the portable config.yml, when it
+    /// identifies the tunnel by ID (v0.3.4 writes `tunnel: &lt;tunnel-id&gt;`).
+    /// Returns false when there is no portable config or the tunnel field
+    /// is a name, not an ID — the Cloudflare API needs the ID.
+    /// </summary>
+    public static bool TryGetPortableTunnelInfo(out string? tunnelId, out string? domain)
+    {
+        tunnelId = null;
+        domain = null;
+        if (!File.Exists(PortableConfigPath))
+        {
+            return false;
+        }
+
+        var tunnel = ReadConfigTunnelName(PortableConfigPath);
+        domain = ReadConfigDomain(PortableConfigPath);
+        if (Guid.TryParse(tunnel, out _))
+        {
+            tunnelId = tunnel;
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Deletes the PORTABLE cloudflared settings only (data\cloudflared):
+    /// config.yml, tunnel credential files (*.json) and cert.pem. The
+    /// legacy %USERPROFILE%\.cloudflared folder is never touched. Returns
+    /// how many files were deleted and their names (names only — credential
+    /// files are never read here).
+    /// </summary>
+    public static (int DeletedCount, string[] DeletedFiles) DeleteLocalCloudflaredSettings()
+    {
+        var deleted = new List<string>();
+        if (!Directory.Exists(PortableDir))
+        {
+            return (0, Array.Empty<string>());
+        }
+
+        foreach (var name in new[] { "config.yml", "cert.pem" })
+        {
+            var path = Path.Combine(PortableDir, name);
+            try
+            {
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
+                    deleted.Add(name);
+                }
+            }
+            catch
+            {
+                // Keep going: report what was deleted, the rest stays.
+            }
+        }
+
+        foreach (var file in Directory.GetFiles(PortableDir, "*.json"))
+        {
+            try
+            {
+                File.Delete(file);
+                deleted.Add(Path.GetFileName(file));
+            }
+            catch
+            {
+                // Keep going.
+            }
+        }
+
+        return (deleted.Count, deleted.ToArray());
+    }
+
+    /// <summary>
+    /// Actually verifies the Cloudflare login instead of only checking
+    /// that cert.pem exists (v0.3.5 fix: the old "Check login status"
+    /// button only looked for the file, so it said "logged in" even when
+    /// the certificate was stale or the login had expired). Runs
+    /// `cloudflared tunnel list` — it only succeeds with a valid
+    /// certificate — and reports how many tunnels the account has.
+    /// </summary>
+    public static async Task<(bool Ok, string Detail)> CheckLoginAsync(Action<string>? log = null)
+    {
+        if (!HasCert)
+        {
+            return (false, "Not logged in yet — cert.pem not found. Press \"Login Cloudflare\" and log in in your browser.");
+        }
+
+        log?.Invoke("Checking Cloudflare login with `cloudflared tunnel list`...");
+        var cloudflared = PortableTools.ResolveCloudflaredExe();
+        var (exit, output) = await PortableTools.RunCommandAsync(
+            cloudflared, "tunnel list --output json", PortableTools.DataRoot,
+            null, timeoutSeconds: 120);
+        var text = (output ?? string.Empty).Trim();
+        if (exit != 0)
+        {
+            var firstLine = text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "unknown error";
+            return (false, "cert.pem exists (" + CertLocation + ") but Cloudflare did not accept it: " + firstLine +
+                " — press \"Login Cloudflare\" again.");
+        }
+
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(text);
+            var count = doc.RootElement.ValueKind == System.Text.Json.JsonValueKind.Array
+                ? doc.RootElement.GetArrayLength()
+                : 0;
+            return (true, "Logged in to Cloudflare (" + CertLocation + ") — Cloudflare answered, " + count +
+                (count == 1 ? " tunnel" : " tunnels") + " in the account.");
+        }
+        catch
+        {
+            return (false, "cert.pem exists (" + CertLocation + ") but `cloudflared tunnel list` returned an unreadable answer — press \"Login Cloudflare\" again.");
+        }
+    }
 }
 

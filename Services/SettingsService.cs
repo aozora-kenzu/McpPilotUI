@@ -37,6 +37,39 @@ public sealed class AppSettings
     /// <summary>Optional extra tools the user checked on the Tools page.</summary>
     public List<string> OptionalTools { get; set; } = new();
 
+    /// <summary>
+    /// Optional Cloudflare API token for the "Delete Cloudflare settings"
+    /// button (v0.3.5): with a token + Account ID + Zone ID the app can
+    /// also delete the tunnel in Zero Trust and the DNS record via
+    /// api.cloudflare.com. Without a token the delete only removes local
+    /// files. The token is stored ONLY in settings.json next to the exe,
+    /// is never written to logs, and is only sent to api.cloudflare.com
+    /// when the user presses Delete Cloudflare settings.
+    /// </summary>
+    public string CloudflareApiToken { get; set; } = string.Empty;
+
+    /// <summary>Cloudflare Account ID (Dashboard, right sidebar) - needed for tunnel delete via API.</summary>
+    public string CloudflareAccountId { get; set; } = string.Empty;
+
+    /// <summary>Cloudflare Zone ID (domain overview page, right sidebar) - needed for DNS delete via API.</summary>
+    public string CloudflareZoneId { get; set; } = string.Empty;
+
+    /// <summary>
+    /// System tray (v0.3.5): closing the window hides the app to the tray
+    /// instead of exiting, so MCP and Tunnel keep running.
+    /// </summary>
+    public bool MinimizeToTray { get; set; } = true;
+
+    /// <summary>Show the system tray icon (v0.3.5). Off = no tray at all.</summary>
+    public bool ShowTrayIcon { get; set; } = true;
+
+    /// <summary>
+    /// Run on Windows startup (v0.3.5): a Run registry entry pointing at
+    /// this exe. The checkbox in Settings reflects the registry on startup,
+    /// not just this value — see StartupService.SyncOnStartup.
+    /// </summary>
+    public bool RunOnStartup { get; set; } = false;
+
     // --- Saved window placement (restored on next launch) ---
     public double? WindowWidth { get; set; }
     public double? WindowHeight { get; set; }
@@ -145,5 +178,6 @@ public static class EnvFile
         File.WriteAllLines(envPath, lines);
     }
 }
+
 
 

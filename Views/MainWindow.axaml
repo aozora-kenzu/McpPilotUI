@@ -105,7 +105,7 @@
 
               <StackPanel Grid.Row="1" Margin="14,10,14,16" Spacing="8">
                 <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
-                           Text="Closing this window leaves MCP and Tunnel running." />
+                           Text="Closing this window minimizes to the tray (if enabled) — MCP and Tunnel keep running." />
                 <Button Classes="btn" Command="{Binding RefreshStatusCommand}" HorizontalAlignment="Stretch">
                   <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
                     <Path Classes="ico" Data="{StaticResource IconRefresh}" />
@@ -157,6 +157,12 @@
                     </Grid>
                     <TextBlock Text="{Binding HealthText}" Classes="muted" />
                     <TextBlock Text="{Binding AllowedRootsText}" Classes="muted" TextWrapping="Wrap" />
+                    <!-- v0.3.5: MCP AUTH is ALWAYS censored on screen (no show button, so a screenshot never leaks it). Copy AUTH copies the full secret. -->
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBox Text="{Binding AuthSecretMasked}" IsReadOnly="True" />
+                      <Button Grid.Column="1" Classes="btn" Command="{Binding CopyAuthSecretCommand}" IsEnabled="{Binding AuthSecretAvailable}" Margin="8,0,0,0" Content="Copy AUTH" />
+                    </Grid>
+                    <TextBlock Classes="muted" TextWrapping="Wrap" Text="MCP AUTH (always censored here) — Copy AUTH copies the full secret. Never share it." />
                     <StackPanel Orientation="Horizontal" Spacing="8">
                       <Button Classes="btn primary" Command="{Binding StartMcpCommand}" IsEnabled="{Binding !IsMcpRunning}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
@@ -540,6 +546,21 @@
                   </StackPanel>
                 </Border>
 
+                <!-- v0.3.5: system tray & Windows startup -->
+                <Border Classes="card">
+                  <StackPanel Spacing="10">
+                    <TextBlock Text="System tray &amp; Windows startup" Classes="h2" />
+                    <CheckBox IsChecked="{Binding ShowTrayIcon}" Content="Show tray icon" />
+                    <CheckBox IsChecked="{Binding MinimizeToTray}" Content="Minimize to tray when closing the window" />
+                    <TextBlock Classes="muted" TextWrapping="Wrap"
+                               Text="When the tray icon is on, closing the window hides McpPilotUI to the tray instead of exiting — MCP and Tunnel keep running. Double-click the tray icon (or right-click &gt; Show) to bring it back; right-click &gt; Exit really quits the app. If the tray icon is off, closing the window exits the app as before." />
+                    <CheckBox IsChecked="{Binding RunOnStartup}" Content="Run on Windows startup" />
+                    <TextBlock Classes="muted" TextWrapping="Wrap"
+                               Text="Creates a Run entry (HKCU\Software\Microsoft\Windows\CurrentVersion\Run\McpPilotUI) pointing at this exe. If you move the app folder, the entry is updated to the new path on the next start. Uncheck to remove it." />
+                    <Button Classes="btn primary" Command="{Binding SaveSettingsCommand}" HorizontalAlignment="Left" Content="Save settings" />
+                  </StackPanel>
+                </Border>
+
                 <Border Classes="card">
                   <StackPanel Spacing="10">
                     <TextBlock Text="Paths &amp; tunnel" Classes="h2" />
@@ -581,6 +602,28 @@
                       <Button Classes="btn primary" Command="{Binding SaveEnvCommand}" Content="Save .env" />
                       <Button Classes="btn" Command="{Binding ReloadEnvCommand}" Content="Reload" />
                     </StackPanel>
+                  </StackPanel>
+                </Border>
+
+                <!-- v0.3.5: Cloudflare API token + delete Cloudflare settings -->
+                <Border Classes="card">
+                  <StackPanel Spacing="10">
+                    <TextBlock Text="Cloudflare API token (optional)" Classes="h2" />
+                    <TextBlock Classes="muted" TextWrapping="Wrap"
+                               Text="Only used by 'Delete Cloudflare settings' below. Without a token the delete only removes local files, and you must delete the tunnel and the DNS record in the Cloudflare dashboard yourself." />
+                    <TextBlock Text="API Token" Classes="muted" />
+                    <TextBox Text="{Binding CloudflareApiToken}" PasswordChar="•" PlaceholderText="Paste a Cloudflare API token (kept only in settings.json)" />
+                    <TextBlock Text="Account ID" Classes="muted" />
+                    <TextBox Text="{Binding CloudflareAccountId}" PlaceholderText="Cloudflare Dashboard - Account ID (right sidebar)" />
+                    <TextBlock Text="Zone ID" Classes="muted" />
+                    <TextBox Text="{Binding CloudflareZoneId}" PlaceholderText="Domain overview page - Zone ID (right sidebar)" />
+                    <TextBlock Classes="muted" TextWrapping="Wrap"
+                               Text="How to create a token: Cloudflare Dashboard - My Profile - API Tokens - Create Token - Custom token. Permissions: Account / Cloudflare Tunnel / Edit, Zone / DNS / Edit, Zone / Zone / Read. Account Resources: Include / All accounts. Zone Resources: Include / Specific zone / your domain. The token is stored only in settings.json next to the exe, is only sent to api.cloudflare.com when you delete Cloudflare settings, is never written to logs, and can be revoked anytime in Cloudflare." />
+                    <Button Classes="btn primary" Command="{Binding SaveSettingsCommand}" HorizontalAlignment="Left" Content="Save settings" />
+                    <TextBlock Text="Delete Cloudflare settings" Classes="h2" />
+                    <TextBlock Classes="muted" TextWrapping="Wrap"
+                               Text="Stops the tunnel, then deletes data\cloudflared\config.yml, tunnel credentials (*.json) and cert.pem. With a token + Account ID + Zone ID above it also deletes the tunnel in Cloudflare Zero Trust and the DNS record for your domain. Without a token, delete the tunnel and DNS record in the Cloudflare dashboard yourself — otherwise the next tunnel with the same name may route to the old tunnel (Cloudflare Error 1033)." />
+                    <Button Classes="btn danger" Command="{Binding DeleteCloudflaredSettingsCommand}" Content="Delete Cloudflare settings" IsEnabled="{Binding !IsBusy}" HorizontalAlignment="Left" />
                   </StackPanel>
                 </Border>
               </StackPanel>
@@ -743,5 +786,6 @@
     </Border>
   </Grid>
 </Window>
+
 
 

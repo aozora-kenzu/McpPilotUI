@@ -1,10 +1,12 @@
 using System.Collections.Specialized;
+using System.Linq;
 using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using McpPilotUI.Services;
 using McpPilotUI.ViewModels;
 
@@ -39,7 +41,7 @@ public partial class MainWindow : Window
             ApplyDarkWindowChrome();
             FinalizeWindowPlacement();
         };
-        Closing += (_, _) => SaveWindowState();
+        Closing += OnWindowClosing;
         PositionChanged += (_, _) => CaptureNormalBounds();
 
         var headerBar = this.FindControl<Border>("HeaderBar");
@@ -196,6 +198,56 @@ public partial class MainWindow : Window
         }
     }
 
+    private bool _isHidingToTray;
+
+    /// <summary>
+    /// v0.3.5: closing the window minimizes to the system tray instead of
+    /// exiting — but only when the tray is enabled (Minimize to tray on +
+    /// tray icon shown). A real exit (tray Exit menu / self-update restart /
+    /// Shutdown) always goes through. MCP and Tunnel keep running either way.
+    /// </summary>
+    private async void OnWindowClosing(object? sender, WindowClosingEventArgs e)
+    {
+        SaveWindowState();
+
+        // Real exit: let the window close.
+        if (App.IsExiting)
+        {
+            return;
+        }
+
+        if (DataContext is not MainViewModel vm || !vm.MinimizeToTray || !App.IsTrayVisible)
+        {
+            return;
+        }
+
+        e.Cancel = true;
+        if (_isHidingToTray)
+        {
+            return;
+        }
+
+        _isHidingToTray = true;
+        try
+        {
+            // First time per session, let the user read the "minimized to
+            // tray" toast before the window disappears.
+            if (vm.TryNotifyMinimizedToTray())
+            {
+                await Task.Delay(1200);
+            }
+
+            if (!App.IsExiting && IsVisible)
+            {
+                Hide();
+            }
+        }
+        finally
+        {
+            _isHidingToTray = false;
+        }
+    }
+
     /// <summary>
     /// Matches the Windows DWM frame/border color to the dark header (#21252b)
     /// so no light 1px line appears above the custom header bar.
@@ -232,6 +284,14 @@ public partial class MainWindow : Window
     /// <summary>
     /// Hooks the Dashboard log and the Setup test log so each new entry
     /// scrolls the list to the bottom automatically (bug 6).
+    ///
+    /// v0.3.5 fix: the old code used ListBox.ScrollIntoView(last), which
+    /// raises a BringIntoView request that bubbles up to the OUTER page
+    /// ScrollViewer — so every button press (which logs a line) yanked the
+    /// whole Setup page down. Now only the log list's OWN ScrollViewer is
+    /// scrolled (ScrollToEnd), the page scroll position is never touched,
+    /// and the list only sticks to the bottom when the user is already
+    /// near the bottom (reading old lines is never yanked away).
     /// </summary>
     private void HookAutoScroll()
     {
@@ -258,15 +318,22 @@ public partial class MainWindow : Window
                 return;
             }
 
-            // Scroll after layout so the new item actually exists.
+            // Capture "near the bottom" now, before layout changes the extent.
+            var scroll = box.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
+            var stickToBottom = scroll is null ||
+                scroll.Offset.Y + scroll.Viewport.Height >= scroll.Extent.Height - 48;
+            if (!stickToBottom)
+            {
+                return;
+            }
+
+            // Scroll after layout so the new item actually exists. Only
+            // this list's own ScrollViewer moves — never the page.
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {
-                var last = e.NewItems[e.NewItems.Count - 1];
-                if (last is not null)
-                {
-                    box.ScrollIntoView(last);
-                }
-            });
+                var inner = box.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
+                inner?.ScrollToEnd();
+            }, DispatcherPriority.Loaded);
         };
     }
 
@@ -309,4 +376,5 @@ public partial class MainWindow : Window
     // tunnel running — they are independent processes. Stop them from the
     // Dashboard first if you want them stopped.
 }
+
 

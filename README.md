@@ -31,6 +31,7 @@ the app.
 - [Tools](#tools)
 - [Portable Layout](#portable-layout)
 - [Configuration](#configuration)
+- [Cloudflare API token](#cloudflare-api-token)
 - [Build from Source](#build-from-source)
 - [Releases](#releases)
 - [FAQ](#faq)
@@ -92,6 +93,7 @@ the system `PATH`.
 | **Settings** | Repo path, tunnel name, public URL, and port, saved to `settings.json` next to the exe. A Location card switches between Portable (`data\`) and Legacy locations, with a migrate button |
 | **`.env` editor** | Edit `ALLOWED_ROOTS`, `PUBLIC_BASE_URL`, and `PORT` in the MCP repo `.env`. Other lines (including comments) are preserved. Restart MCP to apply |
 | **Log viewer** | MCP and tunnel output in one place, auto-scrolling to the newest line |
+| **System tray &amp; startup** | Single-instance only (a second launch brings the existing window forward instead of opening a duplicate), a system tray icon (Show / Start MCP / Stop MCP / Start Tunnel / Stop Tunnel / Exit, double-click to show), minimize-to-tray on close, and an optional **Run on Windows startup** checkbox in Settings |
 | **Copy URL / Open `/health`** | One click to copy the MCP URL or open `/health` in the browser |
 | **Style** | One Dark theme, IoskeleyMono font, frameless custom header, hand-drawn vector icons, animated buttons, in-app toasts |
 
@@ -183,6 +185,36 @@ your user profile) still work: an existing `settings.json` keeps its paths,
 and Settings has a Location card to switch back or to migrate (copy)
 everything into `data\`. Legacy folders are never deleted by the app.
 
+## Cloudflare API token
+
+Optional — only needed if you want the **Delete Cloudflare settings**
+button (Settings) to also delete the tunnel in Cloudflare Zero Trust and
+the DNS record for your domain. Without a token the button only deletes
+the local files in `data\cloudflared`, and you must delete the tunnel and
+DNS record in the Cloudflare dashboard yourself.
+
+### How to create the token
+
+1. Open the [Cloudflare Dashboard](https://dash.cloudflare.com) and go to
+   **My Profile > API Tokens > Create Token**.
+2. Choose **Create Custom Token**.
+3. Set these permissions:
+   - **Account | Cloudflare Tunnel | Edit**
+   - **Zone | DNS | Edit**
+   - **Zone | Zone | Read**
+4. **Account Resources:** Include / All accounts (or your account).
+5. **Zone Resources:** Include / Specific zone / your domain
+   (e.g. `myzone.id`).
+6. Click **Continue to summary > Create Token**, copy the token, and paste
+   it into **Settings > Cloudflare API token** in McpPilotUI, together with
+   your **Account ID** (Dashboard, right sidebar) and **Zone ID** (domain
+   overview page, right sidebar). Then press **Save settings**.
+
+The token is stored only in `settings.json` next to the exe, is shown
+masked in the app, is never written to logs, and is only sent to
+`api.cloudflare.com` when you press **Delete Cloudflare settings**. It can
+be revoked anytime in Cloudflare under **My Profile > API Tokens**.
+
 ## Build from Source
 
 Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
@@ -257,3 +289,4 @@ submitting.
 ## License
 
 MIT — see [LICENSE](LICENSE).
+

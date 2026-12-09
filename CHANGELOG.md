@@ -1,5 +1,19 @@
 # Changelog — McpPilotUI
 
+## v0.3.5 (2026-12-10)
+
+Dashboard AUTH, Cloudflare settings delete (with API token), Setup scroll fix, and a real login check:
+
+- Dashboard AUTH (always censored): the MCP AUTH secret is now shown on the Dashboard as censored dots, with a Copy AUTH button that copies the full secret to the clipboard. There is no show button, so a screenshot never leaks the secret. The secret is read from the MCP repo's `.state\auth_secret` file, kept only in memory for the copy, never logged and never written to settings.json.
+- Delete Cloudflare settings: a new button in Settings (with a confirmation dialog) stops the tunnel first, then deletes `data\cloudflared\config.yml`, tunnel credentials (`*.json`) and `cert.pem` (portable folder only — legacy `%USERPROFILE%\.cloudflared` is never touched). With a Cloudflare API token + Account ID + Zone ID in Settings it also deletes the tunnel in Cloudflare Zero Trust (`DELETE /accounts/{account_id}/cfd_tunnel/{tunnel_id}`) and the DNS record for the domain (`DELETE /zones/{zone_id}/dns_records/{record_id}`), logging each step. Without a token it only deletes local files and warns that the tunnel and DNS record must also be deleted in the Cloudflare dashboard — otherwise the next tunnel with the same name may route to the old tunnel (Cloudflare Error 1033).
+- Cloudflare API token: optional fields in Settings (API Token, Account ID, Zone ID), stored only in settings.json next to the exe, shown masked, never logged, and only sent to `api.cloudflare.com` when Delete Cloudflare settings is pressed. How to create the token is documented in README.md: Cloudflare Dashboard &gt; My Profile &gt; API Tokens &gt; Create Token &gt; Custom token, permissions Account / Cloudflare Tunnel / Edit, Zone / DNS / Edit, Zone / Zone / Read, Account Resources Include / All accounts, Zone Resources Include / Specific zone / your domain. The token can be revoked anytime in Cloudflare.
+- Setup Wizard scroll fix: only the log area at the bottom auto-scrolls now. The old code used `ListBox.ScrollIntoView`, which bubbles a BringIntoView request to the outer page ScrollViewer, so every button press yanked the whole Setup page. The log now scrolls only its own internal ScrollViewer (and only sticks to the bottom when the user is already near the bottom, so reading old lines is never yanked away).
+- Check login status actually checks: the Dashboard and Setup Wizard buttons now run `cloudflared tunnel list` and report whether Cloudflare accepted the certificate and how many tunnels the account has. The old version only checked that `cert.pem` exists, so it said "logged in" even with a stale/expired certificate and looked like it did nothing.
+- Stop Tunnel fix (v0.3.4) is used by the delete flow: the tunnel is stopped and verified before any files are deleted.
+- Single-instance: opening McpPilotUI twice no longer opens a second window. A named mutex (`McpPilotUI-SingleInstance`) blocks the second launch and brings the existing window forward instead (best effort — Windows can refuse the foreground switch, in which case the existing window flashes in the taskbar and no duplicate opens). A duplicate Dashboard could have started a second MCP server / tunnel on the same port.
+- System tray: a tray icon (the app icon) with a menu — Show, Start MCP, Stop MCP, Start Tunnel, Stop Tunnel, Exit — and double-click to show. Closing the window now minimizes to the tray instead of exiting (MCP and Tunnel keep running), with a "Minimized to tray" toast the first time per session. Settings has two checkboxes: "Show tray icon" and "Minimize to tray when closing the window" (both on by default). If the tray icon is off, closing the window exits the app as before. Tray Exit and self-update restart really quit.
+- Run on Windows startup: a Settings checkbox creates a Run registry entry (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run\McpPilotUI`) pointing at the current exe path, applied immediately on Save. The checkbox reflects the registry on startup (not just settings.json), and if the portable folder was moved, the entry is updated to the new exe path on the next start. Unchecking removes the entry.
+
 ## v0.3.4 (2026-12-09)
 
 Named Tunnel route-dns fix — the domain could end up routed to the wrong (old) tunnel:
@@ -144,5 +158,6 @@ Fixes from the first Windows test (9 bug reports):
 - Log viewer for MCP and tunnel output, in-app toasts, copy URL, open `/health` in browser.
 - Portable config: `settings.json` lives next to the exe, never in AppData.
 - No WebView2.
+
 
 

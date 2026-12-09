@@ -10,6 +10,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using McpPilotUI.Models;
 using McpPilotUI.Services;
+using McpPilotUI.Views;
 
 namespace McpPilotUI.ViewModels;
 
@@ -55,6 +56,15 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool _isCloudflareLoggedIn;
     [ObservableProperty] private string _cloudflareLoginText = "Not logged in yet";
 
+    // --- MCP AUTH (Dashboard, v0.3.5): always censored on screen. ---
+    [ObservableProperty] private string _authSecretMasked = "Not available — start MCP first.";
+    [ObservableProperty] private bool _authSecretAvailable;
+
+    // --- Cloudflare API token (Settings, v0.3.5): stored only in settings.json. ---
+    [ObservableProperty] private string _cloudflareApiToken = string.Empty;
+    [ObservableProperty] private string _cloudflareAccountId = string.Empty;
+    [ObservableProperty] private string _cloudflareZoneId = string.Empty;
+
     // --- Pages ---
     [ObservableProperty] private bool _isDashboardPage = true;
     [ObservableProperty] private bool _isSettingsPage;
@@ -75,6 +85,11 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _mcpPortText = "8787";
     [ObservableProperty] private string _locationMode = "Portable";
     [ObservableProperty] private string _cloudflaredMode = "Auto";
+
+    // --- System tray & Windows startup (v0.3.5) ---
+    [ObservableProperty] private bool _minimizeToTray = true;
+    [ObservableProperty] private bool _showTrayIcon = true;
+    [ObservableProperty] private bool _runOnStartup;
 
     /// <summary>Application title and version read from the assembly metadata.</summary>
     public string AppVersionText => $"McpPilotUI {AppVersionTag}";
@@ -148,6 +163,15 @@ public partial class MainViewModel : ObservableObject
         McpPortText = _settings.McpPort.ToString();
         LocationMode = _settings.LocationMode;
         CloudflaredMode = _settings.CloudflaredMode;
+        CloudflareApiToken = _settings.CloudflareApiToken;
+        CloudflareAccountId = _settings.CloudflareAccountId;
+        CloudflareZoneId = _settings.CloudflareZoneId;
+        MinimizeToTray = _settings.MinimizeToTray;
+        ShowTrayIcon = _settings.ShowTrayIcon;
+        // The startup checkbox reflects the registry (reality), not just
+        // settings.json — and a moved portable folder gets its Run entry
+        // updated to the current exe path (StartupService).
+        RunOnStartup = StartupService.SyncOnStartup(_settings.RunOnStartup);
 
         Setup = new SetupViewModel(this);
         RefreshTunnelUrl();
@@ -181,7 +205,8 @@ public partial class MainViewModel : ObservableObject
     private async Task InitializeAsync()
     {
         LoadEnv();
-        RefreshCloudflareLogin();
+        await RefreshCloudflareLoginAsync();
+        RefreshAuthSecret();
         RefreshTools();
         await CheckPrereqsAsync();
         await RefreshHealthAsync();
@@ -247,13 +272,196 @@ public partial class MainViewModel : ObservableObject
 
     // --- Cloudflare login (Dashboard + Setup Wizard) ---
 
+    /// <summary>
+    /// v0.3.5: actually verifies the login instead of only checking that
+    /// cert.pem exists. The old version said "logged in" whenever the file
+    /// was there, even with a stale/expired certificate — the button looked
+    /// like it did nothing because the text never changed.
+    /// </summary>
     [RelayCommand]
-    private void RefreshCloudflareLogin()
+    private async Task RefreshCloudflareLoginAsync()
     {
-        IsCloudflareLoggedIn = CloudflareAuth.HasCert;
-        CloudflareLoginText = IsCloudflareLoggedIn
-            ? "Logged in to Cloudflare (" + CloudflareAuth.CertLocation + ")"
-            : "Not logged in yet — press \"Login Cloudflare\" and log in in your browser.";
+        if (IsBusy)
+        {
+            return;
+        }
+
+        CloudflareLoginText = "Checking login status…";
+        var (ok, detail) = await CloudflareAuth.CheckLoginAsync(m => AppendLog("Cloudflare", m));
+        IsCloudflareLoggedIn = ok;
+        CloudflareLoginText = detail;
+        AppendLog("Cloudflare", detail);
+        ShowToast(ok ? "Cloudflare login verified." : "Cloudflare login check: " + detail);
+    }
+
+    // --- MCP AUTH (Dashboard, v0.3.5) ---
+
+    /// <summary>
+    /// The full secret, kept only in memory for the Copy button. It is
+    /// never assigned to a bindable property, never logged, and never
+    /// written to settings.json — the Dashboard only ever shows the
+    /// censored text in AuthSecretMasked.
+    /// </summary>
+    private string? _mcpAuthSecret;
+
+    /// <summary>
+    /// Reads the AUTH secret from the MCP repo and updates the Dashboard
+    /// display. The display is ALWAYS partially censored — first 5 and
+    /// last 5 characters, middle replaced with bullets — and there is no
+    /// show button, so a screenshot never leaks the middle of the secret.
+    /// </summary>
+    private void RefreshAuthSecret()
+    {
+        _mcpAuthSecret = CloudflareAuth.TryReadMcpAuthSecret(RepoPath);
+        if (_mcpAuthSecret is null)
+        {
+            AuthSecretAvailable = false;
+            AuthSecretMasked = "Not available — start MCP first (the secret is created when the server starts).";
+            return;
+        }
+
+        AuthSecretAvailable = true;
+        AuthSecretMasked = MaskAuthSecret(_mcpAuthSecret);
+    }
+
+    /// <summary>
+    /// Shows the first 5 and last 5 characters of the secret, with the
+    /// middle replaced by bullets. Short secrets are fully censored.
+    /// </summary>
+    private static string MaskAuthSecret(string secret) =>
+        secret.Length <= 10
+            ? new string('•', secret.Length)
+            : secret[..5] + new string('•', 10) + secret[^5..];
+
+    /// <summary>Copies the FULL (uncensored) AUTH secret to the clipboard.</summary>
+    [RelayCommand]
+    private async Task CopyAuthSecretAsync()
+    {
+        if (_mcpAuthSecret is null)
+        {
+            RefreshAuthSecret();
+        }
+
+        if (_mcpAuthSecret is null)
+        {
+            ShowToast("AUTH not available — start MCP first.");
+            AppendLog("App", "Copy AUTH refused: no AUTH secret found (start MCP first).");
+            return;
+        }
+
+        var topLevel = TopLevel.GetTopLevel(
+            Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop
+                ? desktop.MainWindow
+                : null);
+        if (topLevel?.Clipboard is null)
+        {
+            ShowToast("Clipboard is not available.");
+            return;
+        }
+
+        await topLevel.Clipboard.SetTextAsync(_mcpAuthSecret);
+        AppendLog("App", "AUTH copied to clipboard.");
+        ShowToast("AUTH copied.");
+    }
+
+    // --- Delete Cloudflare settings (v0.3.5) ---
+
+    /// <summary>
+    /// Deletes the Cloudflare settings: stops the tunnel, then (with an API
+    /// token) deletes the tunnel in Zero Trust and the DNS record via the
+    /// Cloudflare API, then deletes the local files in data\cloudflared.
+    /// Without a token only the local files are deleted and the user is
+    /// warned to delete the tunnel + DNS record in the Cloudflare dashboard
+    /// themselves — otherwise the next tunnel with the same name may route
+    /// to the old tunnel (Cloudflare Error 1033).
+    /// </summary>
+    [RelayCommand]
+    private async Task DeleteCloudflaredSettingsAsync()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        var owner = Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop
+            ? desktop.MainWindow
+            : null;
+        var confirmed = await Views.ConfirmDialog.ShowAsync(owner,
+            "Delete Cloudflare settings?",
+            "This stops the tunnel and deletes data\\cloudflared\\config.yml, the tunnel credentials (*.json) and cert.pem.\n\n" +
+            "With an API token + Account ID + Zone ID in Settings it also deletes the tunnel in Cloudflare Zero Trust and the DNS record for your domain.\n\n" +
+            "Without a token you must delete the tunnel and the DNS record in the Cloudflare dashboard yourself.",
+            "Delete settings");
+        if (!confirmed)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            if (IsTunnelRunning)
+            {
+                AppendLog("Cloudflare", "Stopping the tunnel before deleting its settings...");
+                await StopTunnelAsync();
+                if (IsTunnelRunning)
+                {
+                    ShowToast("Tunnel is still running — delete cancelled.");
+                    AppendLog("Cloudflare", "Delete cancelled: the tunnel could not be stopped.");
+                    return;
+                }
+            }
+
+            // Read the tunnel ID + domain BEFORE deleting the local files.
+            var hasInfo = CloudflareAuth.TryGetPortableTunnelInfo(out var tunnelId, out var domain);
+            var hasToken = !string.IsNullOrWhiteSpace(CloudflareApiToken) &&
+                !string.IsNullOrWhiteSpace(CloudflareAccountId) &&
+                !string.IsNullOrWhiteSpace(CloudflareZoneId);
+            if (hasToken)
+            {
+                var token = CloudflareApiToken.Trim();
+                if (hasInfo && tunnelId is not null)
+                {
+                    var (ok, detail) = await CloudflareApi.DeleteTunnelAsync(token, CloudflareAccountId.Trim(), tunnelId);
+                    AppendLog("Cloudflare", detail);
+                    if (!ok)
+                    {
+                        ShowToast("Tunnel delete via API failed — local files will still be deleted. See the log.");
+                    }
+                }
+                else
+                {
+                    AppendLog("Cloudflare", "No tunnel ID in data\\cloudflared\\config.yml — skipping the tunnel delete in Cloudflare (delete it in Zero Trust if it still exists).");
+                }
+
+                if (!string.IsNullOrWhiteSpace(domain))
+                {
+                    var (ok, detail, _) = await CloudflareApi.DeleteDnsRecordsAsync(token, CloudflareZoneId.Trim(), domain);
+                    AppendLog("Cloudflare", detail);
+                    if (!ok)
+                    {
+                        ShowToast("DNS delete via API failed — local files will still be deleted. See the log.");
+                    }
+                }
+            }
+            else
+            {
+                AppendLog("Cloudflare", "No API token / Account ID / Zone ID in Settings — the tunnel in Cloudflare Zero Trust and the DNS record were NOT deleted in Cloudflare. Delete them in the Cloudflare dashboard, otherwise the next tunnel with the same name may route to the old tunnel (Cloudflare Error 1033).");
+            }
+
+            var (deleted, files) = CloudflareAuth.DeleteLocalCloudflaredSettings();
+            AppendLog("Cloudflare", deleted > 0
+                ? $"Deleted {deleted} Cloudflare setting file(s) from data\\cloudflared: {string.Join(", ", files)}."
+                : "No Cloudflare setting files found in data\\cloudflared — nothing to delete locally.");
+            await RefreshCloudflareLoginAsync();
+            await CheckPrereqsAsync();
+            RefreshTunnelUrl();
+            ShowToast(deleted > 0 ? "Cloudflare settings deleted." : "No Cloudflare settings found to delete.");
+        }
+        finally
+        {
+            IsBusy = false;
+        }
     }
 
     [RelayCommand]
@@ -269,7 +477,7 @@ public partial class MainViewModel : ObservableObject
         {
             AppendLog("Cloudflare", "Starting Cloudflare login (browser will open)...");
             var (ok, detail) = await CloudflareAuth.LoginAsync(m => AppendLog("Cloudflare", m));
-            RefreshCloudflareLogin();
+            await RefreshCloudflareLoginAsync();
             AppendLog("Cloudflare", detail);
             ShowToast(ok ? "Cloudflare login done." : "Cloudflare login did not finish.");
             await CheckPrereqsAsync();
@@ -505,6 +713,7 @@ public partial class MainViewModel : ObservableObject
 
         await Task.Delay(2000);
         await RefreshHealthAsync();
+        RefreshAuthSecret();
         UpdateTunnelWarning();
         ShowToast("MCP server started.");
     }
@@ -674,7 +883,8 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task RefreshStatusAsync()
     {
-        RefreshCloudflareLogin();
+        await RefreshCloudflareLoginAsync();
+        RefreshAuthSecret();
         await CheckPrereqsAsync();
         await RefreshHealthAsync();
     }
@@ -787,6 +997,12 @@ public partial class MainViewModel : ObservableObject
             LocationMode = LocationMode,
             CloudflaredMode = CloudflaredMode,
             OptionalTools = _settings.OptionalTools,
+            CloudflareApiToken = CloudflareApiToken.Trim(),
+            CloudflareAccountId = CloudflareAccountId.Trim(),
+            CloudflareZoneId = CloudflareZoneId.Trim(),
+            MinimizeToTray = MinimizeToTray,
+            ShowTrayIcon = ShowTrayIcon,
+            RunOnStartup = RunOnStartup,
             WindowWidth = disk.WindowWidth,
             WindowHeight = disk.WindowHeight,
             WindowX = disk.WindowX,
@@ -795,6 +1011,18 @@ public partial class MainViewModel : ObservableObject
         };
         SettingsService.Save(_settings);
         OnPropertyChanged(nameof(LocationModeText));
+        // v0.3.5: apply the Windows startup checkbox immediately — create
+        // or remove the Run registry entry pointing at this exe.
+        if (OperatingSystem.IsWindows() && RunOnStartup && !StartupService.SetEnabled(true))
+        {
+            AppendLog("App", "WARNING: could not write the Windows startup entry (registry). Startup will not be enabled.");
+            ShowToast("Settings saved, but the Windows startup entry could not be written.");
+        }
+        else if (OperatingSystem.IsWindows() && !RunOnStartup)
+        {
+            StartupService.SetEnabled(false);
+        }
+
         // Bug 7: the Dashboard URL follows the saved domain immediately.
         RefreshTunnelUrl();
         AppendLog("App", "Settings saved to settings.json (next to the exe).");
@@ -1099,5 +1327,27 @@ public partial class MainViewModel : ObservableObject
         _toastTimer.Stop();
         _toastTimer.Start();
     }
+
+    private bool _trayMinimizeToastShown;
+
+    /// <summary>
+    /// Called when the window is minimized to the tray (v0.3.5). Shows the
+    /// "still running in the tray" toast only the first time per session,
+    /// so the user learns where the app went. Returns true on that first
+    /// time (the window waits a moment so the toast can be read).
+    /// </summary>
+    public bool TryNotifyMinimizedToTray()
+    {
+        if (_trayMinimizeToastShown)
+        {
+            return false;
+        }
+
+        _trayMinimizeToastShown = true;
+        AppendLog("App", "McpPilotUI minimized to the system tray — MCP and Tunnel keep running. Double-click the tray icon (or right-click > Show) to bring it back.");
+        ShowToast("Minimized to tray — MCP and Tunnel keep running.");
+        return true;
+    }
 }
+
 
