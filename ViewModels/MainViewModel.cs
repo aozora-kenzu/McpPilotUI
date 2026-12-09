@@ -517,7 +517,13 @@ public partial class MainViewModel : ObservableObject
             return;
         }
 
-        _mcp.Stop();
+        // v0.3.4: Stop() waits for the real exit and reports it.
+        var mcpStopped = await Task.Run(() => _mcp.Stop());
+        if (!mcpStopped)
+        {
+            AppendLog("MCP", "WARNING: node did not exit after Stop — it may still be running. Check Task Manager.");
+        }
+
         IsMcpRunning = false;
         McpStatusText = "Stopped";
         McpStatusBrush = RedBrush;
@@ -565,6 +571,16 @@ public partial class MainViewModel : ObservableObject
             ShowToast("Start the MCP server first, otherwise the tunnel returns 502.");
             AppendLog("Tunnel", "Start refused: MCP server is not running.");
             return;
+        }
+
+        // v0.3.4: a cloudflared from an earlier app session may still be
+        // running (closing the app window leaves the tunnel running by
+        // design). Starting another one would leave two tunnels connected;
+        // stop the stray first.
+        var (strayKilled, _) = await Task.Run(() => ManagedProcess.KillProcessesByExePath(PortableTools.ResolveCloudflaredExe()));
+        if (strayKilled > 0)
+        {
+            AppendLog("Tunnel", $"Stopped {strayKilled} stray cloudflared process(es) from an earlier session before starting.");
         }
 
         string args;
@@ -618,7 +634,32 @@ public partial class MainViewModel : ObservableObject
             return;
         }
 
-        _tunnel.Stop();
+        // v0.3.4: Stop() now waits for the real exit and reports it.
+        // If the kill failed, sweep for stray cloudflared processes
+        // running the app's own exe before claiming it stopped — the old
+        // code logged "stopped" unconditionally while cloudflared could
+        // still be running in the background.
+        var stopped = await Task.Run(() => _tunnel.Stop());
+        if (!stopped)
+        {
+            var cloudflaredExe = PortableTools.ResolveCloudflaredExe();
+            var (killed, remaining) = await Task.Run(() => ManagedProcess.KillProcessesByExePath(cloudflaredExe));
+            stopped = remaining == 0;
+            AppendLog("Tunnel", stopped
+                ? $"Cloudflare Tunnel did not exit on Kill; cleaned up {killed} stray cloudflared process(es)."
+                : $"WARNING: cloudflared is still running ({remaining} process(es) could not be stopped). " +
+                  "Close it from Task Manager, or restart the app and try Stop again.");
+        }
+
+        if (!stopped)
+        {
+            TunnelStatusText = "Stop failed — still running";
+            TunnelStatusBrush = YellowBrush;
+            ShowToast("Could not stop cloudflared — it is still running.");
+            await Task.CompletedTask;
+            return;
+        }
+
         IsTunnelRunning = false;
         TunnelStatusText = "Stopped";
         TunnelStatusBrush = RedBrush;
