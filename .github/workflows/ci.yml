@@ -1,0 +1,33 @@
+# CI for McpPilotUI — build only (there is no test project yet).
+# Runs on every push and pull request to main.
+# NOTE: this file must be added from a PC with git access to the repo.
+# The GitHub App used by Muse cannot push files under .github/workflows/
+# (it has no Workflows permission), so add this file manually:
+#   git add .github/workflows/ci.yml && git commit && git push
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore McpPilotUI.csproj
+
+      - name: Build (Release)
+        # TreatWarningsAsErrors is on in the csproj, so any warning fails CI.
+        run: dotnet build McpPilotUI.csproj -c Release --no-restore --nologo

@@ -1,0 +1,81 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="McpPilotUI.App"
+             RequestedThemeVariant="Dark">
+
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary>
+          <ResourceDictionary.MergedDictionaries>
+            <ResourceInclude Source="avares://McpPilotUI/Styles/Icons.axaml" />
+          </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+      </ResourceDictionary.MergedDictionaries>
+
+      <!-- One Dark palette, zed.dev style -->
+      <Color x:Key="BgColor">#282c34</Color>
+      <Color x:Key="SurfaceColor">#21252b</Color>
+      <Color x:Key="BorderColor">#3e4451</Color>
+      <Color x:Key="TextColor">#abb2bf</Color>
+      <Color x:Key="AccentColor">#61afef</Color>
+      <Color x:Key="HoverColor">#2c313a</Color>
+      <Color x:Key="MutedColor">#7f848e</Color>
+      <Color x:Key="RedColor">#e06c75</Color>
+      <Color x:Key="GreenColor">#98c379</Color>
+      <Color x:Key="YellowColor">#e5c07b</Color>
+
+      <SolidColorBrush x:Key="BgBrush" Color="{StaticResource BgColor}" />
+      <SolidColorBrush x:Key="SurfaceBrush" Color="{StaticResource SurfaceColor}" />
+      <SolidColorBrush x:Key="BorderBrush" Color="{StaticResource BorderColor}" />
+      <SolidColorBrush x:Key="TextBrush" Color="{StaticResource TextColor}" />
+      <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}" />
+      <SolidColorBrush x:Key="HoverBrush" Color="{StaticResource HoverColor}" />
+      <SolidColorBrush x:Key="MutedBrush" Color="{StaticResource MutedColor}" />
+      <SolidColorBrush x:Key="RedBrush" Color="{StaticResource RedColor}" />
+      <SolidColorBrush x:Key="GreenBrush" Color="{StaticResource GreenColor}" />
+      <SolidColorBrush x:Key="YellowBrush" Color="{StaticResource YellowColor}" />
+      <FontFamily x:Key="AppFont">avares://McpPilotUI/Assets/Fonts#Ioskeley Mono</FontFamily>
+
+      <!-- Override Fluent dark theme colors so standard controls stay One Dark -->
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Dark">
+          <Color x:Key="SystemAccentColor">#61afef</Color>
+          <Color x:Key="SystemAccentColorLight1">#7fbdf2</Color>
+          <Color x:Key="SystemAccentColorLight2">#9ccbf5</Color>
+          <Color x:Key="SystemAccentColorLight3">#b9dbf8</Color>
+          <Color x:Key="SystemAccentColorDark1">#4f9ad8</Color>
+          <Color x:Key="SystemAccentColorDark2">#3f84bf</Color>
+          <Color x:Key="SystemAccentColorDark3">#316c9f</Color>
+          <SolidColorBrush x:Key="SystemControlHighlightListLowBrush" Color="#2c313a" />
+          <SolidColorBrush x:Key="SystemControlHighlightListMediumBrush" Color="#313844" />
+          <SolidColorBrush x:Key="SystemControlHighlightListHighBrush" Color="#363c48" />
+          <SolidColorBrush x:Key="SystemControlHighlightListAccentLowBrush" Color="#313844" />
+          <SolidColorBrush x:Key="SystemControlHighlightListAccentMediumBrush" Color="#363c48" />
+          <SolidColorBrush x:Key="SystemControlHighlightListAccentHighBrush" Color="#3e4451" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltListAccentLowBrush" Color="#313844" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltListAccentMediumBrush" Color="#363c48" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltListAccentHighBrush" Color="#3e4451" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltBaseHighBrush" Color="#abb2bf" />
+          <SolidColorBrush x:Key="SystemControlHighlightBaseHighBrush" Color="#abb2bf" />
+          <SolidColorBrush x:Key="SystemControlBackgroundBaseLowBrush" Color="#21252b" />
+          <SolidColorBrush x:Key="SystemControlBackgroundBaseMediumLowBrush" Color="#2c313a" />
+          <SolidColorBrush x:Key="SystemControlBackgroundBaseMediumBrush" Color="#363c48" />
+          <SolidColorBrush x:Key="SystemControlBackgroundBaseMediumHighBrush" Color="#3e4451" />
+          <SolidColorBrush x:Key="SystemControlBackgroundAltHighBrush" Color="#21252b" />
+          <SolidColorBrush x:Key="SystemControlBackgroundAltMediumBrush" Color="#282c34" />
+          <SolidColorBrush x:Key="SystemControlBackgroundAltMediumLowBrush" Color="#2c313a" />
+          <SolidColorBrush x:Key="SystemControlForegroundBaseHighBrush" Color="#abb2bf" />
+          <SolidColorBrush x:Key="SystemControlForegroundBaseMediumHighBrush" Color="#abb2bf" />
+          <SolidColorBrush x:Key="SystemControlForegroundBaseMediumBrush" Color="#7f848e" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+    </ResourceDictionary>
+  </Application.Resources>
+
+  <Application.Styles>
+    <FluentTheme />
+    <StyleInclude Source="avares://McpPilotUI/Styles/Theme.axaml" />
+  </Application.Styles>
+
+</Application>

@@ -1,0 +1,112 @@
+# Changelog — McpPilotUI
+
+## v0.3.1 (2026-12-09)
+
+Fixes from the first Windows test (9 bug reports):
+
+1. White line above the header: the outer window border is gone and the
+   window background now matches the header color, so no light line can
+   appear above the header.
+2. Download details: the Setup Wizard now shows per-tool file name,
+   total/downloaded size, percent, download speed and ETA — not just a
+   bare progress %.
+3. No personal defaults: fresh installs start with empty domain, tunnel
+   name and allowed roots (generic placeholders in the UI instead, e.g.
+   `your-domain.example`). Personal paths/URLs were removed from the
+   code, UI text, README and defaults. Existing settings.json files
+   keep their values.
+4. Folder picker buttons (folder icon) on every path field: Setup repo
+   folder and ALLOWED_ROOTS, Settings repo folder and ALLOWED_ROOTS —
+   the picked folder fills the field, no manual typing needed.
+5. Named vs Quick Tunnel show different fields: Named shows Domain +
+   Tunnel name (+ the Named Tunnel step); Quick hides them and shows
+   only a note that a trycloudflare.com URL is generated on start.
+   Switching the radio updates the fields and the saved values at once.
+6. Setup Test only tests: it starts MCP for the /health check and
+   stops it right after, with the note "start it from the Dashboard".
+   MCP can only be started from the Dashboard. Log lists (Setup test
+   log and Log page) now auto-scroll to the newest line.
+7. Tunnel follows the Wizard domain: the Dashboard URL is always
+   derived from the saved settings (domain / tunnel name / port), so
+   changing the domain in the Wizard or Settings updates the Dashboard
+   and the tunnel URL immediately, without restarting the app.
+8. Tunnel 503 root cause fixed: `tunnel create` + `tunnel route dns`
+   no longer report success when the credentials file is missing —
+   the step now verifies the `<uuid>.json` credentials file and the
+   written `config.yml` (credentials-file must exist, ingress hostname
+   must match the domain, service must be
+   `http://127.0.0.1:<port>`), and fails honestly with the cloudflared
+   output + a Retry hint when they are missing. The credentials lookup
+   no longer matches on a "TunnelName" field (cloudflared credentials
+   files do not have one) — it matches by tunnel ID from the create /
+   route output or `tunnel list`, then by the newest credentials file.
+   The Dashboard "Cloudflared config" check is green only when
+   config.yml + credentials both exist, and the Dashboard shows a
+   plain-words warning when the tunnel runs but MCP is stopped
+   (the 503 case) instead of a raw 503 in the browser.
+9. 15-tool patch root cause fixed: a Windows git clone checks files
+   out with CRLF line endings, but the patch anchors used plain `\n`,
+   so the patch failed with "tool-list anchor not found" and the
+   server stayed at 10 tools. All patch anchors are now EOL-tolerant
+   (regex with `\r?\n`); verified on a CRLF clone: 15 tools,
+   `node --check` clean, `/health` reports 15 tools, re-running the
+   patch changes nothing. Dashboard also has a "Restart MCP" button
+   (stop + start again).
+
+## v0.3.0 (2026-12-09)
+
+- Login Cloudflare button is now visible on the Dashboard (and in the
+  Setup Wizard) with a logged-in / not-logged-in status (cert.pem check,
+  portable first, legacy second). Login still happens in the browser;
+  credentials are never stored. The certificate is saved to
+  `data\cloudflared\cert.pem` when possible.
+- 15 tools are now the default: the patch is bundled in the exe
+  (`Tools/apply-15-tool-patch.mjs`, embedded resource) and applied
+  automatically after cloning in the Setup Wizard — no external patch
+  file needed. Idempotent, backs up `src/*.mjs` to `*.bak`, verifies
+  with `node --check`, restores on failure. New "Tools" tab lists the
+  15 default tools (locked, checked) with live availability from
+  `src/tools.mjs`, plus optional extra tools as checkboxes (saved to
+  `settings.json`; honestly marked "Coming soon — needs an extra patch",
+  not implemented in the server yet). The patch can be re-applied from
+  the Tools tab.
+- Truly portable: new installs default to `data\mcp-server` for the repo
+  and `data\cloudflared\config.yml` (+ cert.pem + credentials) for the
+  tunnel — everything follows the exe to a flash disk or external drive.
+  All paths are built from `AppContext.BaseDirectory`. Settings has a
+  Location card: Portable vs Legacy, with a "Migrate to portable" button
+  that copies the repo + cloudflared files into `data\` (legacy folders
+  are kept, not deleted). Existing settings keep their old absolute
+  paths until the user switches.
+- Tunnel commands now pass `--config` for the portable/legacy config;
+  `tunnel create` writes `config.yml` pointing at the portable
+  credentials file (copied from the legacy folder when needed).
+
+## v0.2.0 (2026-12-09)
+
+- Setup Wizard (new "Setup" tab): from zero to a working local MCP.
+- Portable tools in `data\` next to the exe — Node.js, cloudflared,
+  PortableGit — downloaded only when missing, verified with `--version`,
+  never installed system-wide, never changes the system PATH, no winget.
+- Wizard steps: check/download tools, clone the MCP repo with portable
+  git, write `.env` (ALLOWED_ROOTS, PUBLIC_BASE_URL, PORT), Named Tunnel
+  help (manual Cloudflare login in the browser, then tunnel create +
+  route DNS), test Start MCP + `/health`.
+- Dashboard now prefers the portable node/cloudflared from `data\`
+  when present, falling back to PATH.
+- Patch 15-tool step is offered only if a patch script is found; the
+  wizard never forces it.
+
+## v0.1.0 (2026-12-09)
+
+- Initial release.
+- Portable Avalonia .NET 10 single-file exe, One Dark zed.dev style, IoskeleyMono.
+- Start / stop the local MCP server (`node src/server.mjs`, port 8787) with `/health` check.
+- Start / stop Cloudflare Tunnel: Named Tunnel (your domain) and Quick Tunnel.
+- Prerequisite check: Node.js, cloudflared, git, MCP repo folder, `src/server.mjs`, `.env`, cloudflared config.
+- Simple `.env` editor (ALLOWED_ROOTS, PUBLIC_BASE_URL, PORT) — other lines preserved.
+- Log viewer for MCP and tunnel output, in-app toasts, copy URL, open `/health` in browser.
+- Portable config: `settings.json` lives next to the exe, never in AppData.
+- No WebView2.
+
+

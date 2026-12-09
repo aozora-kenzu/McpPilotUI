@@ -1,0 +1,15 @@
+bin/
+obj/
+dist/
+publish/
+.vs/
+*.user
+*.suo
+settings.json
+# Portable runtime data (downloaded tools, cloned MCP repo, tunnel
+# credentials, local settings) — never commit these. The Setup Wizard
+# creates data/ next to the exe on first run.
+data/
+*.log
+*.bak
+release-notes.md
