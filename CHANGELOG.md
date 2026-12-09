@@ -1,5 +1,16 @@
 # Changelog — McpPilotUI
 
+## v0.3.4 (2026-12-09)
+
+Named Tunnel route-dns fix — the domain could end up routed to the wrong (old) tunnel:
+
+- Route DNS by tunnel ID, not by name: `CreateTunnelAsync` now runs `tunnel route dns "<tunnel-id>" "<domain>"` using the ID parsed from `tunnel create`. Previously it routed by name even though the new ID was already known, so with a duplicate tunnel name in the Cloudflare account the domain was routed to the oldest tunnel and `/health` answered Cloudflare Error 1033 while the new tunnel was actually connected.
+- Routed-ID verification: after `route dns`, the tunnel ID in cloudflared's output is compared with the created/reused tunnel ID. A mismatch now FAILS with a clear error naming both IDs and telling the user to delete the duplicate tunnels in Cloudflare Zero Trust, instead of claiming success.
+- Duplicate-name detection in `GetTunnelIdFromListAsync`: when several tunnels share a name, the newest one (by `created_at`) wins; when no creation date is available the lookup returns null instead of silently returning the first (oldest) match.
+- `config.yml` now writes `tunnel: <tunnel-id>` when the ID is known, so a later `tunnel run` cannot resolve a duplicate name to the wrong tunnel.
+- `ValidateConfig` now optionally verifies the expected domain, tunnel ID, credentials-file name (`<tunnel-id>.json`), and ingress port — a config pointing at the wrong tunnel/domain/port now fails validation instead of only failing later as Error 1033.
+- Stop Tunnel actually stops cloudflared now: `ManagedProcess.Stop()` kills the whole process tree, waits up to 5 s (with one retry) for the real exit, and returns whether the process is really gone. Previously it dropped its process handle first, swallowed every Kill error, and returned immediately — so a failed kill left cloudflared running in the background while the app claimed "stopped", and the next Start spawned a duplicate. `StopTunnelAsync` now only reports "stopped" after verification, sweeps for stray cloudflared processes running the app's own exe when the kill fails, and warns clearly if one is still alive. `StartTunnelAsync` also cleans up a stray cloudflared from an earlier session before starting, so closing the app window (which leaves the tunnel running by design) can no longer accumulate duplicate tunnels.
+
 ## v0.3.3 (2026-12-09)
 
 Stability, thread-safety, and polish fixes from code review:
