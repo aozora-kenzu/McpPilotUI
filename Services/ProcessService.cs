@@ -79,28 +79,142 @@ public sealed class ManagedProcess : IDisposable
         return true;
     }
 
-    public void Stop()
+    /// <summary>
+    /// Kills the whole process tree and waits until the process is really
+    /// gone (up to 5 s, then one retry). Returns true only when the process
+    /// has exited.
+    ///
+    /// v0.3.4 fix: the old Stop() set _process = null first, swallowed
+    /// every Kill exception, and returned immediately without waiting —
+    /// so a failed kill left cloudflared/node running in the background
+    /// while the app believed it was stopped (and with no handle left to
+    /// kill it with). The next Start then spawned a duplicate process.
+    /// Callers must check the return value instead of assuming "stopped".
+    /// </summary>
+    public bool Stop()
     {
         var process = _process;
         _process = null;
         if (process is null)
         {
-            return;
+            return true;
         }
 
-        try
+        var exited = false;
+        for (var attempt = 0; attempt < 2 && !exited; attempt++)
         {
-            if (!process.HasExited)
+            try
             {
-                process.Kill(entireProcessTree: true);
+                if (!process.HasExited)
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+
+                exited = process.WaitForExit(5000);
+            }
+            catch
+            {
+                // Kill can throw when the process exited between the check
+                // and the kill; re-check instead of assuming it is gone.
+                try
+                {
+                    exited = process.HasExited;
+                }
+                catch
+                {
+                    exited = true;
+                }
             }
         }
-        catch
+
+        if (!exited)
         {
-            // Already gone.
+            try
+            {
+                exited = process.HasExited;
+            }
+            catch
+            {
+                exited = true;
+            }
         }
 
         process.Dispose();
+        return exited;
+    }
+
+    /// <summary>
+    /// Kills any remaining processes whose executable is exactly
+    /// <paramref name="exePath"/> — e.g. a cloudflared orphaned by an
+    /// earlier app run, or one whose Kill failed. Only processes running
+    /// that exact exe are touched, never a same-named process from
+    /// elsewhere. Returns (killed, stillRunning).
+    /// </summary>
+    public static (int Killed, int StillRunning) KillProcessesByExePath(string exePath)
+    {
+        var killed = 0;
+        var stillRunning = 0;
+        var exeName = Path.GetFileNameWithoutExtension(exePath);
+        if (string.IsNullOrWhiteSpace(exeName))
+        {
+            return (0, 0);
+        }
+
+        foreach (var candidate in Process.GetProcessesByName(exeName))
+        {
+            try
+            {
+                string? mainModule;
+                try
+                {
+                    mainModule = candidate.MainModule?.FileName;
+                }
+                catch
+                {
+                    continue; // Cannot inspect it: leave it alone.
+                }
+
+                if (!string.Equals(mainModule, exePath, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (candidate.HasExited)
+                {
+                    continue;
+                }
+
+                candidate.Kill(entireProcessTree: true);
+                if (candidate.WaitForExit(5000))
+                {
+                    killed++;
+                }
+                else
+                {
+                    stillRunning++;
+                }
+            }
+            catch
+            {
+                try
+                {
+                    if (!candidate.HasExited)
+                    {
+                        stillRunning++;
+                    }
+                }
+                catch
+                {
+                    // Gone in the meantime.
+                }
+            }
+            finally
+            {
+                candidate.Dispose();
+            }
+        }
+
+        return (killed, stillRunning);
     }
 
     public void Dispose() => Stop();
