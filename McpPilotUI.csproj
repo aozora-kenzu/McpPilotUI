@@ -10,7 +10,7 @@
     <ApplicationIcon>Assets\app-icon.ico</ApplicationIcon>
     <AssemblyName>McpPilotUI</AssemblyName>
     <RootNamespace>McpPilotUI</RootNamespace>
-    <Version>0.3.1</Version>
+    <Version>0.3.2</Version>
     <Product>McpPilotUI</Product>
     <Company>McpPilotUI</Company>
     <Description>Portable manager for the local MCP server and Cloudflare Tunnel</Description>

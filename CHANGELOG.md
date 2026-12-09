@@ -1,5 +1,12 @@
 # Changelog — McpPilotUI
 
+## v0.3.2 (2026-12-09)
+
+- Professional README: rewritten with badges (CI, latest release, License MIT, .NET 10, Windows, Portable), Table of Contents, a clear Download section, Quick Start, a Features table, Setup Wizard walkthrough, Tools, Portable Layout, Configuration, Build from Source, FAQ, Contributing, and License. No personal paths or domains anywhere.
+- Portable `.zip` release: every release now ships two downloads — `McpPilotUI.exe` and `McpPilotUI-<version>-windows-x64-portable.zip`. The zip contains the exe plus `README.md`, `LICENSE`, and `CHANGELOG.md` — never `data/`, `settings.json`, `bin/`, `obj/`, or credentials. A `package-portable-zip.bat` script builds the same zip locally.
+- Screenshots folder: `docs/screenshots/` documents the three screenshots the README expects (`dashboard.png`, `setup-wizard.png`, `tools.png`); add real screenshots there, no placeholders are shipped.
+- No app behaviour changes — the app itself is unchanged from v0.3.1.
+
 ## v0.3.1 (2026-12-09)
 
 Fixes from the first Windows test (9 bug reports):

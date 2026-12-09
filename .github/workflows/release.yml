@@ -1,12 +1,12 @@
-# Release for McpPilotUI — runs when a tag like v0.3.1 is pushed.
-# Builds the portable win-x64 single-file exe and attaches it to a
-# GitHub Release, with the release notes taken from the matching
-# section of CHANGELOG.md.
+# Release for McpPilotUI — runs when a tag like v0.3.2 is pushed.
+# Builds the portable win-x64 single-file exe and a portable .zip, and
+# attaches BOTH to a GitHub Release, with the release notes taken from the
+# matching section of CHANGELOG.md.
 # NOTE: this file must be added from a PC with git access to the repo.
 # The GitHub App used by Muse cannot push files under .github/workflows/
 # (it has no Workflows permission), so add this file manually:
 #   git add .github/workflows/release.yml && git commit && git push
-# Then release with: git tag v0.3.1 && git push origin v0.3.1
+# Then release with: git tag v0.3.2 && git push origin v0.3.2
 
 name: Release
 
@@ -38,6 +38,20 @@ jobs:
         shell: pwsh
         run: Remove-Item dist/*.pdb -ErrorAction SilentlyContinue
 
+      - name: Build portable zip
+        # The zip is the first-install download: exe + docs, nothing else.
+        # Never include data/, settings.json, bin/, obj/, or credentials.
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          $zipName = "McpPilotUI-$version-windows-x64-portable.zip"
+          New-Item -ItemType Directory -Force -Path portable | Out-Null
+          Copy-Item dist/McpPilotUI.exe portable/
+          Copy-Item README.md, LICENSE, CHANGELOG.md portable/
+          Compress-Archive -Path portable/* -DestinationPath "dist/$zipName" -Force
+          Get-ChildItem dist | Format-Table Name, Length
+          if (-not (Test-Path "dist/$zipName")) { throw "Portable zip was not created" }
+
       - name: Release notes from CHANGELOG
         shell: pwsh
         run: |
@@ -51,6 +65,8 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/McpPilotUI.exe
+          files: |
+            dist/McpPilotUI.exe
+            dist/McpPilotUI-*-windows-x64-portable.zip
           body_path: release-notes.md
           fail_on_unmatched_files: true
