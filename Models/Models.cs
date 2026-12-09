@@ -20,11 +20,12 @@ public sealed partial class DownloadItem : ObservableObject
     public DownloadItem(string toolName, string fileName)
     {
         ToolName = toolName;
-        FileName = fileName;
+        _fileName = fileName;
     }
 
     public string ToolName { get; }
-    public string FileName { get; set; }
+
+    [ObservableProperty] private string _fileName;
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(DetailText))] private long _totalBytes;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(DetailText))] private long _downloadedBytes;

@@ -42,21 +42,22 @@ public static class ToolPatchService
     };
 
     /// <summary>
-    /// Optional extra tools. They are NOT implemented in the MCP server yet:
-    /// checking one only records the choice in settings.json. The Tools page
-    /// says so honestly ("Coming soon — needs an extra patch").
+    /// Optional extra tools bundled via tools/apply-optional-tools-patch.mjs.
+    /// Checking/unchecking and clicking "Save &amp; Apply" injects or removes
+    /// the selected handlers cleanly in src/tools.mjs (zero npm dependencies).
     /// </summary>
     public static readonly (string Name, string Description)[] OptionalTools =
     {
-        ("download_file", "Download a URL into a project folder."),
+        ("download_file", "Download a URL into a project folder (max 50 MB)."),
         ("zip_directory", "Archive a folder to a .zip file."),
         ("unzip_file", "Extract a .zip file inside a project."),
-        ("sqlite_query", "Run a read-only query on a .db / .sqlite file."),
-        ("http_request", "Fetch a URL and return status + body."),
-        ("git_commit", "Stage and commit changes with a message."),
+        ("sqlite_query", "Run a read-only SQL query on a .db / .sqlite file (Node 22.5+)."),
+        ("http_request", "Fetch an HTTP/HTTPS URL and return status, headers, and body."),
+        ("git_commit", "Stage and commit changes in a Git repo with a message."),
     };
 
-    private const string ResourceName = "McpPilotUI.Tools.apply-15-tool-patch.mjs";
+    private const string ResourceName = "McpPilotUI.tools.apply-15-tool-patch.mjs";
+    private const string OptionalResourceName = "McpPilotUI.tools.apply-optional-tools-patch.mjs";
 
     /// <summary>Which of the 15 default tools are present in the repo's src/tools.mjs.</summary>
     public static HashSet<string> GetPresentTools(string repoPath)
@@ -145,9 +146,12 @@ public static class ToolPatchService
             process.Start();
             await process.StandardInput.WriteAsync(script);
             process.StandardInput.Close();
-            var output = await process.StandardOutput.ReadToEndAsync();
-            var error = await process.StandardError.ReadToEndAsync();
+            var outTask = process.StandardOutput.ReadToEndAsync();
+            var errTask = process.StandardError.ReadToEndAsync();
+            await Task.WhenAll(outTask, errTask);
             await process.WaitForExitAsync();
+            var output = outTask.Result;
+            var error = errTask.Result;
             var line = output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).LastOrDefault() ?? string.Empty;
             try
             {
@@ -168,6 +172,88 @@ public static class ToolPatchService
         catch (Exception ex)
         {
             return (false, "15-tool patch failed: could not start node (" + nodeExe + "): " + ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Applies or removes the selected optional tools in src/tools.mjs using the
+    /// embedded apply-optional-tools-patch.mjs script. Passing an empty list
+    /// cleanly removes all previously injected optional tools.
+    /// </summary>
+    public static async Task<(bool Ok, string Detail)> ApplyOptionalToolsPatchAsync(
+        string repoPath,
+        IEnumerable<string> enabledTools,
+        Action<string>? log = null)
+    {
+        if (!Directory.Exists(Path.Combine(repoPath, "src")) ||
+            !File.Exists(Path.Combine(repoPath, "src", "tools.mjs")))
+        {
+            return (false, "Optional tools patch skipped: src/tools.mjs not found in " + repoPath);
+        }
+
+        string script;
+        try
+        {
+            using var stream = typeof(ToolPatchService).Assembly.GetManifestResourceStream(OptionalResourceName);
+            if (stream is null)
+            {
+                return (false, "Optional tools patch failed: embedded patch script not found in the exe.");
+            }
+
+            using var reader = new StreamReader(stream);
+            script = await reader.ReadToEndAsync();
+        }
+        catch (Exception ex)
+        {
+            return (false, "Optional tools patch failed: could not read embedded script: " + ex.Message);
+        }
+
+        var listArg = string.Join(",", enabledTools.Distinct(StringComparer.Ordinal));
+        var nodeExe = PortableTools.ResolveNodeExe();
+        log?.Invoke(string.IsNullOrEmpty(listArg)
+            ? "Removing optional tools from src/tools.mjs..."
+            : "Applying optional tools (" + listArg + ") to src/tools.mjs...");
+
+        try
+        {
+            var startInfo = new ProcessStartInfo
+            {
+                FileName = nodeExe,
+                Arguments = "- \"" + repoPath + "\" \"" + listArg + "\"",
+                UseShellExecute = false,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+            };
+            using var process = new Process { StartInfo = startInfo };
+            process.Start();
+            await process.StandardInput.WriteAsync(script);
+            process.StandardInput.Close();
+            var outTask = process.StandardOutput.ReadToEndAsync();
+            var errTask = process.StandardError.ReadToEndAsync();
+            await Task.WhenAll(outTask, errTask);
+            await process.WaitForExitAsync();
+            var output = outTask.Result;
+            var error = errTask.Result;
+            var line = output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).LastOrDefault() ?? string.Empty;
+            try
+            {
+                using var doc = JsonDocument.Parse(line);
+                var root = doc.RootElement;
+                var ok = root.TryGetProperty("ok", out var o) && o.GetBoolean();
+                var detail = root.TryGetProperty("detail", out var d) ? d.GetString() ?? line : line;
+                log?.Invoke(detail);
+                return (ok, detail);
+            }
+            catch
+            {
+                return (false, "Optional tools patch failed (exit " + process.ExitCode + "). Output: " + (output + error).Trim());
+            }
+        }
+        catch (Exception ex)
+        {
+            return (false, "Optional tools patch failed: could not start node (" + nodeExe + "): " + ex.Message);
         }
     }
 }

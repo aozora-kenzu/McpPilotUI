@@ -10,7 +10,7 @@
     <ApplicationIcon>Assets\app-icon.ico</ApplicationIcon>
     <AssemblyName>McpPilotUI</AssemblyName>
     <RootNamespace>McpPilotUI</RootNamespace>
-    <Version>0.3.2</Version>
+    <Version>0.3.3</Version>
     <Product>McpPilotUI</Product>
     <Company>McpPilotUI</Company>
     <Description>Portable manager for the local MCP server and Cloudflare Tunnel</Description>
@@ -32,8 +32,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Bundled 15-tool patch, embedded in the exe (ToolPatchService runs it with portable node) -->
-    <EmbeddedResource Include="Tools\apply-15-tool-patch.mjs" />
+    <!-- Bundled 15-tool & optional-tool patches, embedded in the exe (ToolPatchService runs them with portable node) -->
+    <EmbeddedResource Include="tools\apply-15-tool-patch.mjs" />
+    <EmbeddedResource Include="tools\apply-optional-tools-patch.mjs" />
   </ItemGroup>
 
   <ItemGroup>

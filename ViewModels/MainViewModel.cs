@@ -72,8 +72,51 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool _useNamedTunnel = true;
     [ObservableProperty] private string _publicUrl = string.Empty;
     [ObservableProperty] private int _mcpPort = 8787;
+    [ObservableProperty] private string _mcpPortText = "8787";
     [ObservableProperty] private string _locationMode = "Portable";
     [ObservableProperty] private string _cloudflaredMode = "Auto";
+
+    /// <summary>Application title and version read from the assembly metadata.</summary>
+    public string AppVersionText => $"McpPilotUI {AppVersionTag}";
+
+    /// <summary>Short version tag, e.g. "v0.3.3".</summary>
+    public string AppVersionTag => AppUpdateService.GetCurrentVersionTag();
+
+    /// <summary>Portable app directory (next to McpPilotUI.exe).</summary>
+    public string AppFolderPath => AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+    /// <summary>Portable data directory (data\ next to McpPilotUI.exe).</summary>
+    public string DataFolderPath => PortableTools.DataRoot;
+
+    // --- App self-update (About page + startup badge/banner) ---
+    [ObservableProperty] private string _updateStatusText = $"Current version {AppUpdateService.GetCurrentVersionTag()} · Check GitHub Releases for updates";
+    [ObservableProperty] private bool _isCheckingUpdate;
+    [ObservableProperty] private bool _isDownloadingUpdate;
+    [ObservableProperty] private double _updateProgress;
+    [ObservableProperty] private bool _isUpdateAvailable;
+    [ObservableProperty] private bool _isUpdateBannerDismissed;
+    [ObservableProperty] private string _latestVersionTag = string.Empty;
+    [ObservableProperty] private string? _latestDownloadUrl;
+    [ObservableProperty] private string _latestReleaseUrl = AppUpdateService.LatestReleasePageUrl;
+
+    public bool CanUpdateAndRestart => IsUpdateAvailable && !string.IsNullOrWhiteSpace(LatestDownloadUrl) && !IsDownloadingUpdate;
+
+    public bool IsUpdateBannerVisible => IsUpdateAvailable && !IsUpdateBannerDismissed;
+
+    public string UpdateBannerText => string.IsNullOrWhiteSpace(LatestVersionTag)
+        ? "A new version of McpPilotUI is available."
+        : $"McpPilotUI {LatestVersionTag} is available (current {AppVersionTag}).";
+
+    partial void OnIsUpdateAvailableChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanUpdateAndRestart));
+        OnPropertyChanged(nameof(IsUpdateBannerVisible));
+    }
+
+    partial void OnIsUpdateBannerDismissedChanged(bool value) => OnPropertyChanged(nameof(IsUpdateBannerVisible));
+    partial void OnLatestVersionTagChanged(string value) => OnPropertyChanged(nameof(UpdateBannerText));
+    partial void OnLatestDownloadUrlChanged(string? value) => OnPropertyChanged(nameof(CanUpdateAndRestart));
+    partial void OnIsDownloadingUpdateChanged(bool value) => OnPropertyChanged(nameof(CanUpdateAndRestart));
 
     /// <summary>Human-readable location mode for the Settings page.</summary>
     public string LocationModeText => LocationMode == "Legacy"
@@ -102,6 +145,7 @@ public partial class MainViewModel : ObservableObject
         UseNamedTunnel = _settings.UseNamedTunnel;
         PublicUrl = _settings.PublicUrl;
         McpPort = _settings.McpPort;
+        McpPortText = _settings.McpPort.ToString();
         LocationMode = _settings.LocationMode;
         CloudflaredMode = _settings.CloudflaredMode;
 
@@ -119,6 +163,7 @@ public partial class MainViewModel : ObservableObject
             IsMcpRunning = false;
             McpStatusText = "Stopped";
             McpStatusBrush = RedBrush;
+            UpdateTunnelWarning();
             AppendLog("MCP", "MCP server process exited.");
         });
         _tunnel.Exited += _ => Dispatcher.UIThread.Post(() =>
@@ -126,6 +171,7 @@ public partial class MainViewModel : ObservableObject
             IsTunnelRunning = false;
             TunnelStatusText = "Stopped";
             TunnelStatusBrush = RedBrush;
+            RefreshTunnelUrl();
             AppendLog("Tunnel", "Cloudflare Tunnel process exited.");
         });
 
@@ -140,6 +186,7 @@ public partial class MainViewModel : ObservableObject
         await CheckPrereqsAsync();
         await RefreshHealthAsync();
         AppendLog("App", "McpPilotUI started. Config is portable (settings.json next to the exe).");
+        _ = CheckAppUpdateSilentAsync();
     }
 
     /// <summary>
@@ -249,10 +296,12 @@ public partial class MainViewModel : ObservableObject
         OptionalToolItems = new ObservableCollection<ToolItem>(
             ToolPatchService.OptionalTools.Select(t => new ToolItem(
                 t.Name, t.Description, isDefault: false,
-                isAvailable: false,
-                status: "Coming soon — needs an extra patch (not implemented in the server yet)")
+                isAvailable: present.Contains(t.Name),
+                status: present.Contains(t.Name)
+                    ? "Available in the server"
+                    : "Not enabled in the server — check and click Save & Apply")
             {
-                IsSelected = _settings.OptionalTools.Contains(t.Name),
+                IsSelected = _settings.OptionalTools.Contains(t.Name) || present.Contains(t.Name),
             }));
     }
 
@@ -280,14 +329,41 @@ public partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void SaveTools()
+    private async Task SaveToolsAsync()
     {
-        _settings.OptionalTools = OptionalToolItems.Where(t => t.IsSelected).Select(t => t.Name).ToList();
-        SettingsService.Save(_settings);
-        AppendLog("App", "Optional tools saved: " +
-            (_settings.OptionalTools.Count == 0 ? "(none selected)" : string.Join(", ", _settings.OptionalTools)) +
-            ". They will be enabled when their patch is installed (coming soon).");
-        ShowToast("Optional tools saved.");
+        if (IsBusy)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var selected = OptionalToolItems.Where(t => t.IsSelected).Select(t => t.Name).ToList();
+            _settings.OptionalTools = selected;
+            SettingsService.Save(_settings);
+
+            var (ok, detail) = await ToolPatchService.ApplyOptionalToolsPatchAsync(
+                RepoPath, selected, m => AppendLog("Patch", m));
+            AppendLog("Patch", detail);
+            RefreshTools();
+            await RefreshHealthAsync();
+
+            if (ok)
+            {
+                ShowToast(IsMcpRunning
+                    ? "Optional tools applied. Restart MCP to load them."
+                    : "Optional tools saved and applied.");
+            }
+            else
+            {
+                ShowToast("Saved to settings, but patch failed: " + detail);
+            }
+        }
+        finally
+        {
+            IsBusy = false;
+        }
     }
 
     // --- Location mode: portable (data\) vs legacy (C:\) ---
@@ -317,7 +393,7 @@ public partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void MigrateToPortable()
+    private async Task MigrateToPortableAsync()
     {
         if (IsBusy)
         {
@@ -327,14 +403,15 @@ public partial class MainViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var (ok, detail) = PortableMigration.MigrateToPortable(_settings, m => AppendLog("Migrate", m));
+            var (ok, detail) = await Task.Run(() =>
+                PortableMigration.MigrateToPortable(_settings, m => AppendLog("Migrate", m)));
             RepoPath = _settings.RepoPath;
             LocationMode = _settings.LocationMode;
             CloudflaredMode = _settings.CloudflaredMode;
             OnPropertyChanged(nameof(LocationModeText));
             AppendLog("Migrate", detail);
             ShowToast(ok ? "Moved to portable mode." : "Migration failed.");
-            _ = CheckPrereqsAsync();
+            await CheckPrereqsAsync();
         }
         finally
         {
@@ -495,7 +572,7 @@ public partial class MainViewModel : ObservableObject
         {
             // --config points at data\cloudflared\config.yml in Portable mode,
             // or the legacy config when the user chose Legacy locations.
-            args = CloudflareAuth.ConfigArgs(CloudflaredMode) + $"tunnel run {TunnelName}";
+            args = CloudflareAuth.ConfigArgs(CloudflaredMode) + $"tunnel run \"{TunnelName}\"";
             TunnelUrl = $"{PublicUrl.TrimEnd('/')}/mcp";
             AppendLog("Tunnel", $"Starting Named Tunnel '{TunnelName}' ({PublicUrl})...");
         }
@@ -627,9 +704,10 @@ public partial class MainViewModel : ObservableObject
         EnvFile.Set(EnvPath, "PUBLIC_BASE_URL", EnvPublicUrl.Trim());
         EnvFile.Set(EnvPath, "PORT", EnvPort.Trim());
 
-        if (int.TryParse(EnvPort.Trim(), out var port))
+        if (int.TryParse(EnvPort.Trim(), out var port) && port is >= 1 and <= 65535)
         {
             McpPort = port;
+            McpPortText = port.ToString();
         }
 
         // Bug 7: a changed PUBLIC_BASE_URL must reach the Dashboard at once.
@@ -648,6 +726,16 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void SaveSettings()
     {
+        if (!int.TryParse(McpPortText.Trim(), out var parsedPort) || parsedPort < 1 || parsedPort > 65535)
+        {
+            ShowToast("MCP port must be a number between 1 and 65535.");
+            return;
+        }
+
+        McpPort = parsedPort;
+        McpPortText = parsedPort.ToString();
+
+        var disk = SettingsService.Load();
         _settings = new AppSettings
         {
             RepoPath = RepoPath.Trim(),
@@ -658,6 +746,11 @@ public partial class MainViewModel : ObservableObject
             LocationMode = LocationMode,
             CloudflaredMode = CloudflaredMode,
             OptionalTools = _settings.OptionalTools,
+            WindowWidth = disk.WindowWidth,
+            WindowHeight = disk.WindowHeight,
+            WindowX = disk.WindowX,
+            WindowY = disk.WindowY,
+            WindowMaximized = disk.WindowMaximized,
         };
         SettingsService.Save(_settings);
         OnPropertyChanged(nameof(LocationModeText));
@@ -681,9 +774,21 @@ public partial class MainViewModel : ObservableObject
             return;
         }
 
-        var url = IsTunnelRunning && !string.IsNullOrWhiteSpace(PublicUrl)
-            ? $"{PublicUrl.TrimEnd('/')}/health"
-            : $"http://127.0.0.1:{McpPort}/health";
+        string url;
+        if (IsTunnelRunning && UseNamedTunnel && !string.IsNullOrWhiteSpace(PublicUrl))
+        {
+            url = $"{PublicUrl.TrimEnd('/')}/health";
+        }
+        else if (IsTunnelRunning && !UseNamedTunnel &&
+                 TunnelUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase) &&
+                 TunnelUrl.EndsWith("/mcp", StringComparison.OrdinalIgnoreCase))
+        {
+            url = TunnelUrl[..^4] + "/health";
+        }
+        else
+        {
+            url = $"http://127.0.0.1:{McpPort}/health";
+        }
         try
         {
             Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
@@ -756,6 +861,165 @@ public partial class MainViewModel : ObservableObject
         AppendLog("App", "ALLOWED_ROOTS folder picked: " + picked);
     }
 
+    private async Task CheckAppUpdateSilentAsync()
+    {
+        if (IsCheckingUpdate || IsDownloadingUpdate)
+        {
+            return;
+        }
+
+        try
+        {
+            var result = await AppUpdateService.CheckForUpdateAsync();
+            if (!result.Success || !result.UpdateAvailable)
+            {
+                return;
+            }
+
+            LatestVersionTag = result.LatestVersion;
+            LatestDownloadUrl = result.DownloadUrl;
+            LatestReleaseUrl = result.ReleaseUrl ?? AppUpdateService.LatestReleasePageUrl;
+            UpdateStatusText = result.Message;
+            IsUpdateBannerDismissed = false;
+            IsUpdateAvailable = true;
+            AppendLog("Update", result.Message);
+            ShowToast($"Update {result.LatestVersion} available — open About to update.");
+        }
+        catch
+        {
+            // Silent check: stay quiet when offline or rate-limited.
+        }
+    }
+
+    [RelayCommand]
+    private void DismissUpdateBanner() => IsUpdateBannerDismissed = true;
+
+    [RelayCommand]
+    private async Task CheckAppUpdateAsync()
+    {
+        if (IsCheckingUpdate || IsDownloadingUpdate)
+        {
+            return;
+        }
+
+        IsCheckingUpdate = true;
+        UpdateStatusText = "Checking GitHub Releases for updates...";
+        try
+        {
+            var result = await AppUpdateService.CheckForUpdateAsync();
+            LatestVersionTag = result.LatestVersion;
+            LatestDownloadUrl = result.DownloadUrl;
+            LatestReleaseUrl = result.ReleaseUrl ?? AppUpdateService.LatestReleasePageUrl;
+            UpdateStatusText = result.Message;
+            if (result.UpdateAvailable)
+            {
+                IsUpdateBannerDismissed = false;
+            }
+
+            IsUpdateAvailable = result.UpdateAvailable;
+            AppendLog("Update", result.Message);
+            if (!result.Success)
+            {
+                ShowToast("Update check failed.");
+            }
+            else if (result.UpdateAvailable)
+            {
+                ShowToast($"Update {result.LatestVersion} available.");
+            }
+            else
+            {
+                ShowToast("McpPilotUI is up to date.");
+            }
+        }
+        finally
+        {
+            IsCheckingUpdate = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task UpdateAndRestartAsync()
+    {
+        if (IsDownloadingUpdate || string.IsNullOrWhiteSpace(LatestDownloadUrl))
+        {
+            return;
+        }
+
+        IsDownloadingUpdate = true;
+        UpdateProgress = 0;
+        UpdateStatusText = $"Downloading McpPilotUI {LatestVersionTag}...";
+        try
+        {
+            var progress = new Progress<double>(pct =>
+            {
+                UpdateProgress = pct;
+                UpdateStatusText = $"Downloading McpPilotUI {LatestVersionTag}... {pct:0}%";
+            });
+
+            var (ok, msg) = await AppUpdateService.DownloadAndScheduleRestartAsync(
+                LatestDownloadUrl, LatestVersionTag, progress);
+            UpdateStatusText = msg;
+            AppendLog("Update", msg);
+            if (!ok)
+            {
+                ShowToast(msg);
+                return;
+            }
+
+            ShowToast("Restarting to apply update...");
+            await Task.Delay(400);
+            if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+            {
+                desktop.Shutdown(0);
+            }
+        }
+        finally
+        {
+            IsDownloadingUpdate = false;
+        }
+    }
+
+    [RelayCommand]
+    private void OpenUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            ShowToast($"Could not open link: {ex.Message}");
+        }
+    }
+
+    [RelayCommand]
+    private void OpenPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        try
+        {
+            if (!Directory.Exists(path))
+            {
+                Directory.CreateDirectory(path);
+            }
+
+            Process.Start(new ProcessStartInfo { FileName = path, UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            ShowToast($"Could not open folder: {ex.Message}");
+        }
+    }
+
     [RelayCommand]
     private void ClearLog()
     {
@@ -768,10 +1032,22 @@ public partial class MainViewModel : ObservableObject
     private void AppendLog(string source, string message)
     {
         var entry = new LogEntry(DateTime.Now.ToString("HH:mm:ss"), source, message);
-        LogEntries.Add(entry);
-        while (LogEntries.Count > 500)
+        void Add()
         {
-            LogEntries.RemoveAt(0);
+            LogEntries.Add(entry);
+            while (LogEntries.Count > 500)
+            {
+                LogEntries.RemoveAt(0);
+            }
+        }
+
+        if (Dispatcher.UIThread.CheckAccess())
+        {
+            Add();
+        }
+        else
+        {
+            Dispatcher.UIThread.Post(Add);
         }
     }
 

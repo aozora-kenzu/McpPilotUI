@@ -9,6 +9,8 @@
         Width="1080" Height="720" MinWidth="960" MinHeight="600"
         WindowStartupLocation="CenterScreen"
         WindowDecorations="BorderOnly"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaTitleBarHeightHint="-1"
         Background="{DynamicResource SurfaceBrush}">
 
   <Grid>
@@ -55,44 +57,48 @@
               <StackPanel Margin="10,14" Spacing="2">
                 <Button Classes="nav" Classes.active="{Binding IsDashboardPage}" Command="{Binding NavigateCommand}" CommandParameter="Dashboard">
                   <Grid ColumnDefinitions="3,Auto,*" Height="40">
-                    <Border Classes="bar" Background="{DynamicResource AccentBrush}" CornerRadius="2" Margin="0,8" />
+                    <Border Classes="bar" CornerRadius="2" Margin="0,8" />
                     <Path Grid.Column="1" Classes="ico" Data="{StaticResource IconDashboard}" Margin="14,0,0,0" />
                     <TextBlock Grid.Column="2" Text="Dashboard" Margin="12,0,0,0" VerticalAlignment="Center" FontWeight="Medium" />
                   </Grid>
                 </Button>
                 <Button Classes="nav" Classes.active="{Binding IsSetupPage}" Command="{Binding NavigateCommand}" CommandParameter="Setup">
                   <Grid ColumnDefinitions="3,Auto,*" Height="40">
-                    <Border Classes="bar" Background="{DynamicResource AccentBrush}" CornerRadius="2" Margin="0,8" />
+                    <Border Classes="bar" CornerRadius="2" Margin="0,8" />
                     <Path Grid.Column="1" Classes="ico" Data="{StaticResource IconDownload}" Margin="14,0,0,0" />
                     <TextBlock Grid.Column="2" Text="Setup" Margin="12,0,0,0" VerticalAlignment="Center" FontWeight="Medium" />
                   </Grid>
                 </Button>
                 <Button Classes="nav" Classes.active="{Binding IsToolsPage}" Command="{Binding NavigateCommand}" CommandParameter="Tools">
                   <Grid ColumnDefinitions="3,Auto,*" Height="40">
-                    <Border Classes="bar" Background="{DynamicResource AccentBrush}" CornerRadius="2" Margin="0,8" />
+                    <Border Classes="bar" CornerRadius="2" Margin="0,8" />
                     <Path Grid.Column="1" Classes="ico" Data="{StaticResource IconTools}" Margin="14,0,0,0" />
                     <TextBlock Grid.Column="2" Text="Tools" Margin="12,0,0,0" VerticalAlignment="Center" FontWeight="Medium" />
                   </Grid>
                 </Button>
                 <Button Classes="nav" Classes.active="{Binding IsSettingsPage}" Command="{Binding NavigateCommand}" CommandParameter="Settings">
                   <Grid ColumnDefinitions="3,Auto,*" Height="40">
-                    <Border Classes="bar" Background="{DynamicResource AccentBrush}" CornerRadius="2" Margin="0,8" />
+                    <Border Classes="bar" CornerRadius="2" Margin="0,8" />
                     <Path Grid.Column="1" Classes="ico" Data="{StaticResource IconSettings}" Margin="14,0,0,0" />
                     <TextBlock Grid.Column="2" Text="Settings" Margin="12,0,0,0" VerticalAlignment="Center" FontWeight="Medium" />
                   </Grid>
                 </Button>
                 <Button Classes="nav" Classes.active="{Binding IsLogPage}" Command="{Binding NavigateCommand}" CommandParameter="Log">
                   <Grid ColumnDefinitions="3,Auto,*" Height="40">
-                    <Border Classes="bar" Background="{DynamicResource AccentBrush}" CornerRadius="2" Margin="0,8" />
+                    <Border Classes="bar" CornerRadius="2" Margin="0,8" />
                     <Path Grid.Column="1" Classes="ico" Data="{StaticResource IconLog}" Margin="14,0,0,0" />
                     <TextBlock Grid.Column="2" Text="Log" Margin="12,0,0,0" VerticalAlignment="Center" FontWeight="Medium" />
                   </Grid>
                 </Button>
                 <Button Classes="nav" Classes.active="{Binding IsAboutPage}" Command="{Binding NavigateCommand}" CommandParameter="About">
-                  <Grid ColumnDefinitions="3,Auto,*" Height="40">
-                    <Border Classes="bar" Background="{DynamicResource AccentBrush}" CornerRadius="2" Margin="0,8" />
+                  <Grid ColumnDefinitions="3,Auto,*,Auto" Height="40">
+                    <Border Classes="bar" CornerRadius="2" Margin="0,8" />
                     <Path Grid.Column="1" Classes="ico" Data="{StaticResource IconInfo}" Margin="14,0,0,0" />
                     <TextBlock Grid.Column="2" Text="About" Margin="12,0,0,0" VerticalAlignment="Center" FontWeight="Medium" />
+                    <Border Grid.Column="3" Classes="verbadge" Margin="0,0,10,0" Padding="6,1" VerticalAlignment="Center"
+                            IsVisible="{Binding IsUpdateAvailable}" ToolTip.Tip="{Binding UpdateBannerText}">
+                      <TextBlock Text="New" Foreground="{DynamicResource GreenBrush}" FontSize="10" FontWeight="SemiBold" />
+                    </Border>
                   </Grid>
                 </Button>
               </StackPanel>
@@ -114,6 +120,28 @@
           <Grid Grid.Column="1">
             <ScrollViewer IsVisible="{Binding IsDashboardPage}">
               <StackPanel Margin="18" Spacing="14">
+
+                <!-- Update available banner (shown automatically on startup when a newer GitHub Release exists) -->
+                <Border Classes="card" BorderBrush="{DynamicResource GreenBrush}" Background="#223128"
+                        IsVisible="{Binding IsUpdateBannerVisible}">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                    <StackPanel Spacing="3" VerticalAlignment="Center">
+                      <TextBlock Text="Update Available" FontWeight="SemiBold" Foreground="{DynamicResource GreenBrush}" />
+                      <TextBlock Text="{Binding UpdateBannerText}" Classes="muted" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                      <Button Classes="btn good" Command="{Binding UpdateAndRestartCommand}"
+                              IsVisible="{Binding CanUpdateAndRestart}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <Path Classes="ico" Data="{StaticResource IconDownload}" />
+                          <TextBlock Text="Update &amp; Restart" VerticalAlignment="Center" />
+                        </StackPanel>
+                      </Button>
+                      <Button Classes="btn" Command="{Binding NavigateCommand}" CommandParameter="About" Content="Open About" />
+                      <Button Classes="btn" Command="{Binding DismissUpdateBannerCommand}" Content="Dismiss" />
+                    </StackPanel>
+                  </Grid>
+                </Border>
 
                 <!-- MCP server card -->
                 <Border Classes="card">
@@ -386,7 +414,7 @@
                       </Button>
                     </Grid>
                     <TextBlock Text="MCP port" Classes="muted" />
-                    <TextBox Text="{Binding Setup.McpPort}" />
+                    <TextBox Text="{Binding Setup.McpPortText}" />
                     <Button Classes="btn primary" Command="{Binding Setup.WriteEnvAndSaveCommand}" Content="Write .env and save settings" IsEnabled="{Binding !Setup.IsBusy}" HorizontalAlignment="Left" />
                   </StackPanel>
                 </Border>
@@ -436,7 +464,7 @@
               <StackPanel Margin="18" Spacing="14">
                 <TextBlock Text="Tools" Classes="h1" />
                 <TextBlock Classes="muted" TextWrapping="Wrap"
-                           Text="The MCP server has 15 tools by default. The 5 write tools come from the patch bundled in this app — it is applied automatically when the Setup Wizard clones the repo, and can be re-applied here. Optional tools below are not implemented in the server yet: checking one only saves your choice, it does not enable the tool." />
+                           Text="The MCP server has 15 tools by default. The 5 write tools come from the patch bundled in this app — it is applied automatically when the Setup Wizard clones the repo, and can be re-applied here. Optional tools below can also be enabled or removed directly in src/tools.mjs (restart MCP after applying)." />
 
                 <Border Classes="card">
                   <StackPanel Spacing="10">
@@ -468,9 +496,9 @@
 
                 <Border Classes="card">
                   <StackPanel Spacing="10">
-                    <TextBlock Text="Optional tools" Classes="h2" />
+                    <TextBlock Text="Optional tools (6)" Classes="h2" />
                     <TextBlock Classes="muted" TextWrapping="Wrap"
-                               Text="Coming soon — these need an extra patch that does not exist yet. Your choices are saved to settings.json." />
+                               Text="Check the extra tools you want and click Save &amp; Apply to inject them into src/tools.mjs (zero npm dependencies, backs up to src/tools.mjs.opt.bak, verified with node --check). Uncheck and apply again to remove them." />
                     <ItemsControl ItemsSource="{Binding OptionalToolItems}">
                       <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="m:ToolItem">
@@ -485,7 +513,7 @@
                         </DataTemplate>
                       </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <Button Classes="btn primary" Command="{Binding SaveToolsCommand}" Content="Save optional tools" HorizontalAlignment="Left" />
+                    <Button Classes="btn primary" Command="{Binding SaveToolsCommand}" Content="Save &amp; Apply optional tools" IsEnabled="{Binding !IsBusy}" HorizontalAlignment="Left" />
                   </StackPanel>
                 </Border>
               </StackPanel>
@@ -528,7 +556,7 @@
                     <TextBlock Text="Public URL (Named Tunnel)" Classes="muted" />
                     <TextBox Text="{Binding PublicUrl}" PlaceholderText="https://your-domain.example" />
                     <TextBlock Text="MCP port" Classes="muted" />
-                    <TextBox Text="{Binding McpPort}" />
+                    <TextBox Text="{Binding McpPortText}" />
                     <Button Classes="btn primary" Command="{Binding SaveSettingsCommand}" HorizontalAlignment="Left" Content="Save settings" />
                   </StackPanel>
                 </Border>
@@ -585,19 +613,122 @@
 
             <!-- About page -->
             <ScrollViewer IsVisible="{Binding IsAboutPage}">
-              <StackPanel Margin="18" Spacing="14">
-                <TextBlock Text="About" Classes="h1" />
+              <StackPanel Margin="20,18" Spacing="14" MaxWidth="760" HorizontalAlignment="Stretch">
+
+                <!-- Header: icon + title + version badge + subtitle -->
+                <Grid ColumnDefinitions="Auto,*">
+                  <Border Width="54" Height="54" CornerRadius="12"
+                          Background="#253242" BorderBrush="#3e5673" BorderThickness="1"
+                          Margin="0,0,14,0" VerticalAlignment="Center">
+                    <Image Source="/Assets/app-icon.png" Width="36" Height="36"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  </Border>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+                    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                      <TextBlock Text="McpPilotUI" FontSize="20" FontWeight="Bold" Foreground="#e6e9ef" VerticalAlignment="Center" />
+                      <Border Classes="verbadge" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding AppVersionTag}" Foreground="{DynamicResource GreenBrush}"
+                                   FontSize="12" FontWeight="SemiBold" />
+                      </Border>
+                    </StackPanel>
+                    <TextBlock Text="Portable Local MCP &amp; Cloudflare Tunnel Manager (Zero Install · No WebView2)"
+                               Classes="muted" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Grid>
+
+                <!-- Application Update card (portable self-update + restart) -->
                 <Border Classes="card">
-                  <StackPanel Spacing="8">
-                    <TextBlock Text="McpPilotUI v0.3.1" Classes="h2" />
-                    <TextBlock TextWrapping="Wrap"
-                               Text="Portable manager for the local MCP server (antigravity-gemini-mcp) and Cloudflare Tunnel. No install, no WebView2 — one exe, config lives next to it." />
-                    <TextBlock Classes="muted" TextWrapping="Wrap"
-                               Text="Start and stop the MCP server and the tunnel, check /health, edit .env, and watch the logs — all from one window." />
-                    <TextBlock Classes="muted" TextWrapping="Wrap"
-                               Text="Portable defaults (new installs): repo data\mcp-server, Cloudflare config data\cloudflared, tools in data\. Legacy locations (C:\mcp\..., %USERPROFILE%\.cloudflared) still work — pick them in Settings. Your own domain and tunnel name are entered in Setup — 15 tools by default." />
+                  <StackPanel Spacing="10">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <StackPanel Spacing="4" VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock Text="Application Update" Classes="h2" />
+                        <TextBlock Text="{Binding UpdateStatusText}" Classes="muted" TextWrapping="Wrap" />
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <Button Classes="btn" Command="{Binding CheckAppUpdateCommand}"
+                                IsEnabled="{Binding !IsCheckingUpdate}" IsVisible="{Binding !IsDownloadingUpdate}">
+                          <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Path Classes="ico" Data="{StaticResource IconRefresh}" />
+                            <TextBlock Text="Check App Update" VerticalAlignment="Center" />
+                          </StackPanel>
+                        </Button>
+                        <Button Classes="btn primary" Command="{Binding UpdateAndRestartCommand}"
+                                IsVisible="{Binding CanUpdateAndRestart}">
+                          <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Path Classes="ico" Data="{StaticResource IconDownload}" />
+                            <TextBlock Text="Update &amp; Restart" VerticalAlignment="Center" />
+                          </StackPanel>
+                        </Button>
+                      </StackPanel>
+                    </Grid>
+                    <ProgressBar Minimum="0" Maximum="100" Value="{Binding UpdateProgress}" Height="6"
+                                 IsVisible="{Binding IsDownloadingUpdate}" />
                   </StackPanel>
                 </Border>
+
+                <!-- Description card -->
+                <Border Classes="card">
+                  <TextBlock TextWrapping="Wrap" LineHeight="22"
+                             Text="Portable Windows desktop manager for the local MCP server (antigravity-gemini-mcp) and Cloudflare Tunnel — featuring a zero-install Setup Wizard, bundled 15-tool patch, Named &amp; Quick Tunnel switching, live /health monitoring, .env editor, and real-time logs in one window." />
+                </Border>
+
+                <!-- Metadata card (no underline on links) -->
+                <Border Classes="card">
+                  <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Version" Classes="muted" VerticalAlignment="Center" />
+                    <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding AppVersionTag}" Foreground="{DynamicResource GreenBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
+
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Developer" Classes="muted" VerticalAlignment="Center" />
+                    <TextBlock Grid.Row="1" Grid.Column="1" Text="AKZ Team" Foreground="#e6e9ef" FontWeight="SemiBold" VerticalAlignment="Center" />
+
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Email" Classes="muted" VerticalAlignment="Center" />
+                    <Button Grid.Row="2" Grid.Column="1" Classes="link" Content="aozora@botsec.dev"
+                            Command="{Binding OpenUrlCommand}" CommandParameter="mailto:aozora@botsec.dev" />
+
+                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Website" Classes="muted" VerticalAlignment="Center" />
+                    <Button Grid.Row="3" Grid.Column="1" Classes="link" Content="https://botsec.dev"
+                            Command="{Binding OpenUrlCommand}" CommandParameter="https://botsec.dev" />
+
+                    <TextBlock Grid.Row="4" Grid.Column="0" Text="Telegram" Classes="muted" VerticalAlignment="Center" />
+                    <Button Grid.Row="4" Grid.Column="1" Classes="link" Content="https://t.me/AozoraKZ"
+                            Command="{Binding OpenUrlCommand}" CommandParameter="https://t.me/AozoraKZ" />
+
+                    <TextBlock Grid.Row="5" Grid.Column="0" Text="GitHub Repo" Classes="muted" VerticalAlignment="Center" />
+                    <Button Grid.Row="5" Grid.Column="1" Classes="link" Content="https://github.com/aozora-kenzu/McpPilotUI"
+                            Command="{Binding OpenUrlCommand}" CommandParameter="https://github.com/aozora-kenzu/McpPilotUI" />
+
+                    <TextBlock Grid.Row="6" Grid.Column="0" Text="License" Classes="muted" VerticalAlignment="Center" />
+                    <TextBlock Grid.Row="6" Grid.Column="1" Text="MIT License (Copyright © 2026 AKZ Team)" Foreground="#e6e9ef" VerticalAlignment="Center" TextWrapping="Wrap" />
+
+                    <TextBlock Grid.Row="7" Grid.Column="0" Text="Built With" Classes="muted" VerticalAlignment="Center" />
+                    <TextBlock Grid.Row="7" Grid.Column="1" Text=".NET 10 + Avalonia UI 12 + CommunityToolkit.Mvvm" Foreground="#e6e9ef" VerticalAlignment="Center" TextWrapping="Wrap" />
+
+                    <TextBlock Grid.Row="8" Grid.Column="0" Text="App Folder" Classes="muted" VerticalAlignment="Center" />
+                    <Button Grid.Row="8" Grid.Column="1" Classes="link" Content="{Binding AppFolderPath}"
+                            Command="{Binding OpenPathCommand}" CommandParameter="{Binding AppFolderPath}" />
+
+                    <TextBlock Grid.Row="9" Grid.Column="0" Text="Data Folder" Classes="muted" VerticalAlignment="Center" />
+                    <Button Grid.Row="9" Grid.Column="1" Classes="link" Content="{Binding DataFolderPath}"
+                            Command="{Binding OpenPathCommand}" CommandParameter="{Binding DataFolderPath}" />
+                  </Grid>
+                </Border>
+
+                <!-- Footer action buttons -->
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <Button Classes="btn" Command="{Binding OpenUrlCommand}" CommandParameter="https://github.com/aozora-kenzu/McpPilotUI">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <Path Classes="ico" Data="{StaticResource IconExternalLink}" />
+                      <TextBlock Text="Open GitHub" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                  <Button Classes="btn" Command="{Binding OpenUrlCommand}" CommandParameter="https://t.me/AozoraKZ">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <Path Classes="ico" Data="{StaticResource IconSend}" />
+                      <TextBlock Text="Contact Telegram" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                </StackPanel>
+
               </StackPanel>
             </ScrollViewer>
           </Grid>

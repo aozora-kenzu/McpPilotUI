@@ -21,9 +21,12 @@
   <StreamGeometry x:Key="IconDownload">M12,3 V15 M7,10 L12,15 L17,10 M4,19 H20</StreamGeometry>
   <StreamGeometry x:Key="IconTools">M4,7 H20 M4,12 H20 M4,17 H20 M9,5 V9 M15,10 V14 M7,15 V19</StreamGeometry>
   <StreamGeometry x:Key="IconKey">M7,3 A9,9 0 1 1 7,21 A9,9 0 1 1 7,3 M12,12 L20,12 M17,12 V15 M20,12 V17</StreamGeometry>
+  <!-- From D:\thesvg (outline) -->
+  <StreamGeometry x:Key="IconExternalLink">M14,4 L18.5,4 L20,5.5 L20,10 M20,4 L11.5,12.5 M18,14 L18,18 L16.5,19.5 L6,19.5 L4.5,18 L4.5,7.5 L6,6 L10,6</StreamGeometry>
+  <StreamGeometry x:Key="IconSend">M20.169,3.346 L3.831,10.154 L3.848,10.803 L9.312,12.754 L10.231,13.693 L12.215,19.646 L12.893,19.69 L20.607,3.81 L20.169,3.346 Z M21,3 L10,13</StreamGeometry>
 
   <!-- Window buttons (10x10 box) -->
-  <StreamGeometry x:Key="WinMinimize">M0,5 H10</StreamGeometry>
+  <StreamGeometry x:Key="WinMinimize">M0.5,5 H9.5</StreamGeometry>
   <StreamGeometry x:Key="WinMaximize">M0.5,0.5 H9.5 V9.5 H0.5 Z</StreamGeometry>
   <StreamGeometry x:Key="WinRestore">M2.5,2.5 V0.5 H9.5 V7.5 H7.5 M0.5,2.5 H7.5 V9.5 H0.5 Z</StreamGeometry>
   <StreamGeometry x:Key="WinClose">M0.5,0.5 L9.5,9.5 M9.5,0.5 L0.5,9.5</StreamGeometry>

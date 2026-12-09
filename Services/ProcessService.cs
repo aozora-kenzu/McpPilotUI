@@ -54,7 +54,11 @@ public sealed class ManagedProcess : IDisposable
         };
         process.Exited += (_, _) =>
         {
-            Dispatcher.UIThread.Post(() => Exited?.Invoke(fileName));
+            if (ReferenceEquals(_process, process))
+            {
+                _process = null;
+                Dispatcher.UIThread.Post(() => Exited?.Invoke(fileName));
+            }
         };
 
         try
@@ -105,76 +109,6 @@ public sealed class ManagedProcess : IDisposable
 public static class ProcessService
 {
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(3) };
-
-    /// <summary>Checks whether a command is on PATH (runs "where &lt;exe&gt;").</summary>
-    public static async Task<(bool Ok, string Detail)> CheckToolAsync(string exe)
-    {
-        try
-        {
-            var startInfo = new ProcessStartInfo
-            {
-                FileName = "cmd.exe",
-                Arguments = $"/c where {exe}",
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                CreateNoWindow = true,
-            };
-
-            using var process = Process.Start(startInfo);
-            if (process is null)
-            {
-                return (false, "could not run where");
-            }
-
-            var output = await process.StandardOutput.ReadToEndAsync();
-            await process.WaitForExitAsync();
-            if (process.ExitCode != 0)
-            {
-                return (false, "not found in PATH");
-            }
-
-            var firstLine = output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? exe;
-            return (true, firstLine);
-        }
-        catch (Exception ex)
-        {
-            return (false, ex.Message);
-        }
-    }
-
-    /// <summary>Returns the version string of "exe --version", or null.</summary>
-    public static async Task<string?> GetVersionAsync(string exe)
-    {
-        try
-        {
-            var startInfo = new ProcessStartInfo
-            {
-                FileName = exe,
-                Arguments = "--version",
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                CreateNoWindow = true,
-            };
-
-            using var process = Process.Start(startInfo);
-            if (process is null)
-            {
-                return null;
-            }
-
-            var output = await process.StandardOutput.ReadToEndAsync();
-            var error = await process.StandardError.ReadToEndAsync();
-            await process.WaitForExitAsync();
-            var text = string.IsNullOrWhiteSpace(output) ? error : output;
-            return text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Trim();
-        }
-        catch
-        {
-            return null;
-        }
-    }
 
     /// <summary>GET http://127.0.0.1:{port}/health and parses status/tools/roots.</summary>
     public static async Task<McpHealth?> CheckHealthAsync(int port)

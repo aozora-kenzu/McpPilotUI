@@ -1,11 +1,17 @@
-# McpPilotUI
+<p align="center">
+  <img src="Assets/app-icon.png" alt="McpPilotUI icon" width="96" height="96" />
+</p>
 
-[![CI](https://github.com/aozora-kenzu/McpPilotUI/actions/workflows/ci.yml/badge.svg)](https://github.com/aozora-kenzu/McpPilotUI/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/aozora-kenzu/McpPilotUI)](https://github.com/aozora-kenzu/McpPilotUI/releases/latest)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4)](https://dotnet.microsoft.com/download/dotnet/10.0)
-[![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6)](https://github.com/aozora-kenzu/McpPilotUI/releases/latest)
-[![Portable](https://img.shields.io/badge/Portable-single%20exe-brightgreen)](https://github.com/aozora-kenzu/McpPilotUI/releases/latest)
+<h1 align="center">McpPilotUI</h1>
+
+<p align="center">
+  <a href="https://github.com/aozora-kenzu/McpPilotUI/actions/workflows/ci.yml"><img src="https://github.com/aozora-kenzu/McpPilotUI/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/aozora-kenzu/McpPilotUI/releases/latest"><img src="https://img.shields.io/github/v/release/aozora-kenzu/McpPilotUI" alt="Release" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT" /></a>
+  <a href="https://dotnet.microsoft.com/download/dotnet/10.0"><img src="https://img.shields.io/badge/.NET-10.0-512BD4" alt=".NET 10" /></a>
+  <a href="https://github.com/aozora-kenzu/McpPilotUI/releases/latest"><img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6" alt="Windows" /></a>
+  <a href="https://github.com/aozora-kenzu/McpPilotUI/releases/latest"><img src="https://img.shields.io/badge/Portable-single%20exe-brightgreen" alt="Portable" /></a>
+</p>
 
 **McpPilotUI** is a portable Windows manager for a local MCP server
 (`antigravity-gemini-mcp`) and a Cloudflare Tunnel — start, stop, and monitor
@@ -48,9 +54,14 @@ first time the Setup Wizard downloads the portable tools.
 
 ## Screenshots
 
-Screenshots live in [`docs/screenshots/`](docs/screenshots/) — add
-`dashboard.png`, `setup-wizard.png`, and `tools.png` there to show the
-Dashboard, the Setup Wizard, and the Tools tab.
+### Dashboard
+![Dashboard](docs/screenshots/dashboard.png)
+
+### Setup Wizard
+![Setup Wizard](docs/screenshots/setup-wizard.png)
+
+### Tools
+![Tools](docs/screenshots/tools.png)
 
 ## Quick Start
 
@@ -123,10 +134,11 @@ The MCP server ships with 10 tools upstream. McpPilotUI bundles a patch
 The patch is applied automatically after cloning in the Setup Wizard and can
 be re-applied from the **Tools** tab. It is idempotent, backs up
 `src/*.mjs` to `*.bak` first, and verifies the result with `node --check`.
-The Tools tab also lists optional extra tools as checkboxes (for example
-`download_file`, `zip_directory`, `sqlite_query`); they are honestly marked
-"coming soon — needs an extra patch" until an implementation exists, and
-checking one only saves the choice to `settings.json`.
+The Tools tab also lets you enable or remove 6 optional extra tools
+(`download_file`, `zip_directory`, `unzip_file`, `sqlite_query`,
+`http_request`, `git_commit`) via the bundled `tools/apply-optional-tools-patch.mjs`
+patch — zero external npm dependencies, backed up to `src/tools.mjs.opt.bak`,
+and verified with `node --check`. Restart MCP after applying to load them.
 
 ## Portable Layout
 

@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using McpPilotUI.Models;
@@ -34,6 +35,7 @@ public partial class SetupViewModel : ObservableObject
         TunnelName = parent.TunnelName;
         AllowedRoots = string.Empty;
         McpPort = parent.McpPort;
+        McpPortText = parent.McpPort.ToString();
         RefreshLoginStatus();
     }
 
@@ -53,6 +55,7 @@ public partial class SetupViewModel : ObservableObject
     [ObservableProperty] private bool _useNamedTunnel = true;
     [ObservableProperty] private string _allowedRoots = string.Empty;
     [ObservableProperty] private int _mcpPort = 8787;
+    [ObservableProperty] private string _mcpPortText = "8787";
 
     /// <summary>True when Quick Tunnel is selected (bug 5: Named-only fields hide then).</summary>
     public bool IsQuickTunnel => !UseNamedTunnel;
@@ -98,10 +101,22 @@ public partial class SetupViewModel : ObservableObject
     private void Log(string source, string message)
     {
         var entry = new LogEntry(DateTime.Now.ToString("HH:mm:ss"), source, message);
-        SetupLog.Add(entry);
-        while (SetupLog.Count > 500)
+        void Add()
         {
-            SetupLog.RemoveAt(0);
+            SetupLog.Add(entry);
+            while (SetupLog.Count > 500)
+            {
+                SetupLog.RemoveAt(0);
+            }
+        }
+
+        if (Dispatcher.UIThread.CheckAccess())
+        {
+            Add();
+        }
+        else
+        {
+            Dispatcher.UIThread.Post(Add);
         }
     }
 
@@ -136,7 +151,6 @@ public partial class SetupViewModel : ObservableObject
             captured.SpeedBytesPerSec = p.SpeedBytesPerSec;
             captured.EtaSeconds = p.EtaSeconds;
             captured.Status = p.Percent >= 1 ? "Done." : "Downloading…";
-            OnPropertyChanged(nameof(DownloadItems));
             Progress = captured.Percent;
             ProgressText = p.TotalBytes > 0
                 ? $"Downloading {p.FileName} — {captured.DetailText}"
@@ -236,6 +250,8 @@ public partial class SetupViewModel : ObservableObject
         }
         finally
         {
+            _cts?.Dispose();
+            _cts = null;
             IsBusy = false;
         }
     }
@@ -341,6 +357,16 @@ public partial class SetupViewModel : ObservableObject
             return;
         }
 
+        if (!int.TryParse(McpPortText.Trim(), out var parsedPort) || parsedPort < 1 || parsedPort > 65535)
+        {
+            ProgressText = "MCP port must be a number between 1 and 65535.";
+            Log("Setup", "Write .env refused: invalid port.");
+            return;
+        }
+
+        McpPort = parsedPort;
+        McpPortText = parsedPort.ToString();
+
         var publicUrl = UseNamedTunnel ? "https://" + Domain.Trim().TrimEnd('/') : string.Empty;
         var (ok, detail) = _setup.WriteEnv(RepoPath.Trim(), AllowedRoots, publicUrl, McpPort.ToString());
         Log("Setup", detail);
@@ -355,6 +381,7 @@ public partial class SetupViewModel : ObservableObject
         _parent.UseNamedTunnel = UseNamedTunnel;
         _parent.PublicUrl = publicUrl;
         _parent.McpPort = McpPort;
+        _parent.McpPortText = McpPort.ToString();
         _parent.SaveSettingsCommand.Execute(null);
         Log("Setup", "Settings saved to settings.json (next to the exe).");
         SetStep(UseNamedTunnel ? 3 : 4);

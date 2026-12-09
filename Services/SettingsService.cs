@@ -34,8 +34,15 @@ public sealed class AppSettings
     /// <summary>Which cloudflared config to use: "Auto" (portable if present, else legacy), "Portable", "Legacy".</summary>
     public string CloudflaredMode { get; set; } = "Auto";
 
-    /// <summary>Optional extra tools the user checked on the Tools page (not implemented in the server yet).</summary>
+    /// <summary>Optional extra tools the user checked on the Tools page.</summary>
     public List<string> OptionalTools { get; set; } = new();
+
+    // --- Saved window placement (restored on next launch) ---
+    public double? WindowWidth { get; set; }
+    public double? WindowHeight { get; set; }
+    public int? WindowX { get; set; }
+    public int? WindowY { get; set; }
+    public bool WindowMaximized { get; set; }
 }
 
 public static class SettingsService

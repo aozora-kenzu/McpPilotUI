@@ -174,11 +174,11 @@
     <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
     <Setter Property="Foreground" Value="#e6e9ef" />
   </Style>
-  <Style Selector="Button.nav.active Border.bar">
-    <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
-  </Style>
   <Style Selector="Button.nav Border.bar">
     <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.nav.active Border.bar">
+    <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
   </Style>
 
   <!-- Frameless window buttons: drawn vector icons, never font glyphs -->
@@ -209,9 +209,11 @@
     <Setter Property="StrokeThickness" Value="1.4" />
     <Setter Property="StrokeLineCap" Value="Round" />
     <Setter Property="StrokeJoin" Value="Round" />
-    <Setter Property="Stretch" Value="Uniform" />
-    <Setter Property="Width" Value="11" />
-    <Setter Property="Height" Value="11" />
+    <Setter Property="Stretch" Value="None" />
+    <Setter Property="Width" Value="10" />
+    <Setter Property="Height" Value="10" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
   <Style Selector="Button.winbtn:pointerover">
     <Setter Property="Background" Value="#363c48" />
@@ -256,6 +258,36 @@
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="8" />
     <Setter Property="Padding" Value="14,10" />
+  </Style>
+
+  <!-- About page flat link button (no underline) -->
+  <Style Selector="Button.link">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <ContentPresenter Content="{TemplateBinding Content}"
+                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                          Foreground="{TemplateBinding Foreground}" />
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Button.link:pointerover">
+    <Setter Property="Foreground" Value="#8ac7f7" />
+  </Style>
+
+  <!-- Version pill badge -->
+  <Style Selector="Border.verbadge">
+    <Setter Property="Background" Value="#24382c" />
+    <Setter Property="BorderBrush" Value="#3f6b4f" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="5" />
+    <Setter Property="Padding" Value="8,2" />
   </Style>
 
 </Styles>

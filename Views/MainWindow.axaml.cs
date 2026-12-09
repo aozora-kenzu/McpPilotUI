@@ -1,20 +1,46 @@
 using System.Collections.Specialized;
+using System.Runtime.InteropServices;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
+using McpPilotUI.Services;
 using McpPilotUI.ViewModels;
 
 namespace McpPilotUI.Views;
 
 public partial class MainWindow : Window
 {
+    private const int DwmwaUseImmersiveDarkMode = 20;
+    private const int DwmwaBorderColor = 34;
+    private const int DwmwaCaptionColor = 35;
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+    private double _normalWidth = 1080;
+    private double _normalHeight = 720;
+    private PixelPoint? _normalPosition;
+    private bool _restoreMaximized;
+    private bool _wasMaximizedBeforeMinimize;
+    private bool _windowRestored;
+
     public MainWindow()
     {
         InitializeComponent();
+        LoadSavedWindowPlacement();
 
         // Bug 6: both log lists auto-scroll to the newest line. Without
         // this the user had to scroll down by hand after every new entry.
         Loaded += (_, _) => HookAutoScroll();
+        Opened += (_, _) =>
+        {
+            ApplyDarkWindowChrome();
+            FinalizeWindowPlacement();
+        };
+        Closing += (_, _) => SaveWindowState();
+        PositionChanged += (_, _) => CaptureNormalBounds();
 
         var headerBar = this.FindControl<Border>("HeaderBar");
         if (headerBar is not null)
@@ -44,9 +70,163 @@ public partial class MainWindow : Window
         {
             if (e.Property.Name == nameof(WindowState))
             {
+                if (WindowState == WindowState.Maximized)
+                {
+                    _wasMaximizedBeforeMinimize = true;
+                }
+                else if (WindowState == WindowState.Normal)
+                {
+                    _wasMaximizedBeforeMinimize = false;
+                }
+
                 UpdateMaxIcons();
+                Padding = WindowState == WindowState.Maximized ? OffScreenMargin : new Thickness(0);
+            }
+            else if (e.Property.Name == nameof(ClientSize))
+            {
+                CaptureNormalBounds();
             }
         };
+    }
+
+    private void LoadSavedWindowPlacement()
+    {
+        var s = SettingsService.Load();
+
+        if (s.WindowWidth is >= 960 and <= 7680)
+        {
+            _normalWidth = s.WindowWidth.Value;
+            Width = _normalWidth;
+        }
+
+        if (s.WindowHeight is >= 600 and <= 4320)
+        {
+            _normalHeight = s.WindowHeight.Value;
+            Height = _normalHeight;
+        }
+
+        if (s.WindowX.HasValue && s.WindowY.HasValue)
+        {
+            _normalPosition = new PixelPoint(s.WindowX.Value, s.WindowY.Value);
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Position = _normalPosition.Value;
+        }
+
+        _restoreMaximized = s.WindowMaximized;
+        _wasMaximizedBeforeMinimize = s.WindowMaximized;
+    }
+
+    private void FinalizeWindowPlacement()
+    {
+        // Ensure the restored position is visible on at least one connected screen.
+        if (_normalPosition.HasValue && Screens.All.Count > 0)
+        {
+            var pos = _normalPosition.Value;
+            var onScreen = Screens.All.Any(sc =>
+                pos.X >= sc.WorkingArea.X - 80 &&
+                pos.X <= sc.WorkingArea.Right - 80 &&
+                pos.Y >= sc.WorkingArea.Y - 40 &&
+                pos.Y <= sc.WorkingArea.Bottom - 80);
+            if (!onScreen && Screens.Primary is { } primary)
+            {
+                var wa = primary.WorkingArea;
+                var scale = primary.Scaling > 0 ? primary.Scaling : 1.0;
+                var wPx = (int)(_normalWidth * scale);
+                var hPx = (int)(_normalHeight * scale);
+                var centered = new PixelPoint(
+                    wa.X + Math.Max(0, (wa.Width - wPx) / 2),
+                    wa.Y + Math.Max(0, (wa.Height - hPx) / 2));
+                _normalPosition = centered;
+                Position = centered;
+            }
+        }
+
+        if (_restoreMaximized)
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                WindowState = WindowState.Maximized;
+                UpdateMaxIcons();
+                Padding = OffScreenMargin;
+                _windowRestored = true;
+            }, DispatcherPriority.Loaded);
+        }
+        else
+        {
+            _windowRestored = true;
+            CaptureNormalBounds();
+        }
+    }
+
+    private void CaptureNormalBounds()
+    {
+        if (!_windowRestored || WindowState != WindowState.Normal)
+        {
+            return;
+        }
+
+        if (ClientSize.Width >= MinWidth && ClientSize.Height >= MinHeight)
+        {
+            _normalWidth = ClientSize.Width;
+            _normalHeight = ClientSize.Height;
+        }
+
+        _normalPosition = Position;
+    }
+
+    private void SaveWindowState()
+    {
+        try
+        {
+            CaptureNormalBounds();
+            var isMaximized = WindowState == WindowState.Maximized ||
+                              (WindowState == WindowState.Minimized && _wasMaximizedBeforeMinimize);
+
+            var s = SettingsService.Load();
+            s.WindowWidth = Math.Round(_normalWidth);
+            s.WindowHeight = Math.Round(_normalHeight);
+            s.WindowX = _normalPosition?.X;
+            s.WindowY = _normalPosition?.Y;
+            s.WindowMaximized = isMaximized;
+            SettingsService.Save(s);
+        }
+        catch
+        {
+            // Never block window closing if settings.json cannot be written.
+        }
+    }
+
+    /// <summary>
+    /// Matches the Windows DWM frame/border color to the dark header (#21252b)
+    /// so no light 1px line appears above the custom header bar.
+    /// </summary>
+    private void ApplyDarkWindowChrome()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        try
+        {
+            var hwnd = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+            if (hwnd == IntPtr.Zero)
+            {
+                return;
+            }
+
+            var dark = 1;
+            _ = DwmSetWindowAttribute(hwnd, DwmwaUseImmersiveDarkMode, ref dark, sizeof(int));
+
+            // COLORREF is 0x00BBGGRR for SurfaceColor (#21252b).
+            var surfaceColorRef = 0x002B2521;
+            _ = DwmSetWindowAttribute(hwnd, DwmwaBorderColor, ref surfaceColorRef, sizeof(int));
+            _ = DwmSetWindowAttribute(hwnd, DwmwaCaptionColor, ref surfaceColorRef, sizeof(int));
+        }
+        catch
+        {
+            // Older Windows builds may not support all DWM attributes.
+        }
     }
 
     /// <summary>

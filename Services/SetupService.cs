@@ -40,7 +40,7 @@ public sealed class SetupService
         var folder = Path.GetFileName(repoPath);
         log("Cloning the MCP repo (this can take a minute)...");
         var (exit, output) = await PortableTools.RunCommandAsync(
-            git, "clone " + RepoUrl + " " + folder, parent, log, timeoutSeconds: 600);
+            git, "clone " + RepoUrl + " \"" + folder + "\"", parent, log, timeoutSeconds: 600);
         if (exit != 0)
         {
             return (false, "git clone failed (exit " + exit + "). " + output.Trim());
@@ -122,7 +122,7 @@ public sealed class SetupService
         var startedAt = DateTime.UtcNow;
         log("Creating tunnel '" + tunnelName + "'...");
         var (exit, output) = await PortableTools.RunCommandAsync(
-            cloudflared, CloudflareAuth.ConfigArgs("Portable") + "tunnel create " + tunnelName,
+            cloudflared, CloudflareAuth.ConfigArgs("Portable") + "tunnel create \"" + tunnelName + "\"",
             PortableTools.DataRoot, log, timeoutSeconds: 300);
         var combined = output ?? string.Empty;
         var tunnelId = CloudflareAuth.ParseTunnelId(combined);
@@ -147,7 +147,7 @@ public sealed class SetupService
 
         log("Routing DNS " + domain + " to tunnel '" + tunnelName + "'...");
         var (exit2, output2) = await PortableTools.RunCommandAsync(
-            cloudflared, CloudflareAuth.ConfigArgs("Portable") + "tunnel route dns " + tunnelName + " " + domain,
+            cloudflared, CloudflareAuth.ConfigArgs("Portable") + "tunnel route dns \"" + tunnelName + "\" \"" + domain + "\"",
             PortableTools.DataRoot, log, timeoutSeconds: 300);
         if (exit2 != 0)
         {

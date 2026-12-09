@@ -80,9 +80,12 @@ public static class PortableTools
                 return null;
             }
 
-            var output = await process.StandardOutput.ReadToEndAsync();
-            var error = await process.StandardError.ReadToEndAsync();
+            var outTask = process.StandardOutput.ReadToEndAsync();
+            var errTask = process.StandardError.ReadToEndAsync();
+            await Task.WhenAll(outTask, errTask);
             await process.WaitForExitAsync();
+            var output = outTask.Result;
+            var error = errTask.Result;
             var text = string.IsNullOrWhiteSpace(output) ? error : output;
             return text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
                 .FirstOrDefault()?.Trim();
@@ -102,6 +105,8 @@ public static class PortableTools
         Action<string>? onLine = null, int timeoutSeconds = 300)
     {
         var output = new System.Text.StringBuilder();
+        var outputLock = new object();
+        Process? process = null;
         try
         {
             var startInfo = new ProcessStartInfo
@@ -114,12 +119,16 @@ public static class PortableTools
                 RedirectStandardError = true,
                 CreateNoWindow = true,
             };
-            using var process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
+            process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
             process.OutputDataReceived += (_, e) =>
             {
                 if (e.Data is not null)
                 {
-                    output.AppendLine(e.Data);
+                    lock (outputLock)
+                    {
+                        output.AppendLine(e.Data);
+                    }
+
                     onLine?.Invoke(e.Data);
                 }
             };
@@ -127,7 +136,11 @@ public static class PortableTools
             {
                 if (e.Data is not null)
                 {
-                    output.AppendLine(e.Data);
+                    lock (outputLock)
+                    {
+                        output.AppendLine(e.Data);
+                    }
+
                     onLine?.Invoke(e.Data);
                 }
             };
@@ -140,15 +153,34 @@ public static class PortableTools
             process.BeginErrorReadLine();
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSeconds));
             await process.WaitForExitAsync(cts.Token);
-            return (process.ExitCode, output.ToString());
+            lock (outputLock)
+            {
+                return (process.ExitCode, output.ToString());
+            }
         }
         catch (OperationCanceledException)
         {
+            try
+            {
+                if (process is { HasExited: false })
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+            }
+            catch
+            {
+                // Best effort kill on timeout.
+            }
+
             return (-1, "Timed out after " + timeoutSeconds + "s: " + fileName + " " + arguments);
         }
         catch (Exception ex)
         {
             return (-1, ex.Message);
+        }
+        finally
+        {
+            process?.Dispose();
         }
     }
 }

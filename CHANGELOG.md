@@ -1,5 +1,23 @@
 # Changelog — McpPilotUI
 
+## v0.3.3 (2026-12-09)
+
+Stability, thread-safety, and polish fixes from code review:
+
+- Thread-safe logging: `MainViewModel.AppendLog` and `SetupViewModel.Log` now dispatch collection mutations to the Avalonia UI thread, and `PortableTools.RunCommandAsync` synchronizes stdout/stderr writes with a lock.
+- Deadlock & timeout fixes: `StandardOutput` and `StandardError` are now read concurrently (`Task.WhenAll`) in `PortableTools.GetVersionAsync` and `ToolPatchService.ApplyPatchAsync`; timed-out child processes in `RunCommandAsync` are now killed (`entireProcessTree: true`).
+- Non-blocking portable migration: `MigrateToPortable` now runs asynchronously on a background thread (`Task.Run`) so copying a large repo never freezes the UI.
+- Process lifecycle race fix: `ManagedProcess.Exited` now verifies the exiting process reference before firing, preventing a stale exit event from overwriting state during `RestartMcp`. Stopping/exiting MCP or Tunnel also updates the Dashboard warning and URL immediately.
+- Setup Wizard download UI: `DownloadItem.FileName` is now an observable property so file names update live during downloads; download `CancellationTokenSource` is properly disposed after completion or cancellation.
+- Portable Node.js extraction: `EnsureNodeAsync` now copies extracted directories recursively (including `node_modules`) instead of only top-level files.
+- CLI quoting & port validation: paths, tunnel names, and domains passed to `git` and `cloudflared` are now quoted; MCP port inputs bind to validated strings (`1–65535`) instead of raw `int` bindings.
+- Quick Tunnel `/health` fix: **Open /health** now opens the active Quick Tunnel `/health` URL instead of a stale Named Tunnel `PublicUrl`.
+- Dynamic version & cleanup: About page and HTTP `User-Agent` now read the version from assembly metadata; removed unused `ProcessService.CheckToolAsync` and duplicate `GetVersionAsync`; aligned `tools\apply-15-tool-patch.mjs` casing in `McpPilotUI.csproj`.
+- Frameless header & sidebar UI fixes: fixed the Minimize icon collapsing to a 1px dot (`Stretch="None"` on 10×10 window button paths), removed the 1px light line above the header using `ExtendClientAreaToDecorationsHint="True"` + Windows DWM dark border/caption color (`#21252b`), fixed the sidebar active indicator bar so only the active tab is highlighted, and added window state restoration (remembers Maximized/Normal state, size, and position in `settings.json` with off-screen monitor validation).
+- Redesigned About page & portable self-update: added app icon header with version badge, structured metadata table with clickable links (no underline) and App/Data folder shortcuts, GitHub/Telegram action buttons, built-in **Check App Update** + **Update & Restart** via GitHub Releases (downloads the new portable `.exe`, swaps the running executable safely after exit, and relaunches automatically), and automatic silent update check on startup with a **New** badge on the **About** sidebar tab, toast notification, and dismissible **Dashboard** update banner.
+- Optional tools implemented (`tools/apply-optional-tools-patch.mjs`): all 6 optional tools (`download_file`, `zip_directory`, `unzip_file`, `sqlite_query`, `http_request`, `git_commit`) are now bundled as a reversible, zero-dependency patch. Selecting or unselecting tools on the **Tools** tab and clicking **Save & Apply optional tools** injects or removes them cleanly in `src/tools.mjs` with backup (`src/tools.mjs.opt.bak`) and `node --check` verification.
+- Documentation: added the app icon and real UI screenshots (`dashboard.png`, `setup-wizard.png`, `tools.png`) to `README.md`.
+
 ## v0.3.2 (2026-12-09)
 
 - Professional README: rewritten with badges (CI, latest release, License MIT, .NET 10, Windows, Portable), Table of Contents, a clear Download section, Quick Start, a Features table, Setup Wizard walkthrough, Tools, Portable Layout, Configuration, Build from Source, FAQ, Contributing, and License. No personal paths or domains anywhere.

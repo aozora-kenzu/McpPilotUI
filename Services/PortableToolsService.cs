@@ -19,7 +19,9 @@ public sealed class PortableToolsService
 
     static PortableToolsService()
     {
-        Http.DefaultRequestHeaders.UserAgent.ParseAdd("McpPilotUI/0.2");
+        var ver = typeof(PortableToolsService).Assembly.GetName().Version;
+        var verStr = ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "0.3.2";
+        Http.DefaultRequestHeaders.UserAgent.ParseAdd($"McpPilotUI/{verStr}");
         Http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
     }
 
@@ -249,11 +251,7 @@ public sealed class PortableToolsService
                 return (false, "Node.js zip extracted but folder node-v" + versionToGet + "-win-x64 not found.");
             }
 
-            Directory.CreateDirectory(PortableTools.NodeDir);
-            foreach (var file in Directory.GetFiles(inner))
-            {
-                File.Copy(file, Path.Combine(PortableTools.NodeDir, Path.GetFileName(file)), overwrite: true);
-            }
+            CopyDirectoryRecursive(inner, PortableTools.NodeDir);
 
             File.Delete(zipPath);
             Directory.Delete(extractTo, recursive: true);
@@ -267,6 +265,20 @@ public sealed class PortableToolsService
         return checkedVersion is not null
             ? (true, "Node.js portable ready: " + checkedVersion)
             : (false, "Node.js extracted but node.exe did not run.");
+    }
+
+    private static void CopyDirectoryRecursive(string source, string destination)
+    {
+        Directory.CreateDirectory(destination);
+        foreach (var file in Directory.GetFiles(source))
+        {
+            File.Copy(file, Path.Combine(destination, Path.GetFileName(file)), overwrite: true);
+        }
+
+        foreach (var dir in Directory.GetDirectories(source))
+        {
+            CopyDirectoryRecursive(dir, Path.Combine(destination, Path.GetFileName(dir)));
+        }
     }
 
     /// <summary>Ensures portable cloudflared in data\cloudflared.</summary>
