@@ -105,6 +105,11 @@ public sealed class SetupService
     /// either is missing the step FAILS with a clear error + the
     /// cloudflared output, and the user can press Retry. Nothing is
     /// claimed as "created" until config.yml + credentials both exist.
+    ///
+    /// v0.3.4 fix: DNS is routed by tunnel ID, not by name (see above),
+    /// and the routed ID is verified against the created/reused ID — a
+    /// mismatch now FAILS loudly instead of silently routing the domain
+    /// to an old duplicate tunnel (Error 1033).
     /// </summary>
     public async Task<(bool Ok, string Detail)> CreateTunnelAsync(string tunnelName, string domain, Action<string> log, int mcpPort = 8787)
     {
@@ -138,23 +143,50 @@ public sealed class SetupService
             log("Tunnel '" + tunnelName + "' already exists, reusing it.");
             // `tunnel create` writes no credentials file for an existing
             // tunnel — resolve its ID from the tunnel list instead.
-            tunnelId = await CloudflareAuth.GetTunnelIdFromListAsync(tunnelName);
+            tunnelId = await CloudflareAuth.GetTunnelIdFromListAsync(tunnelName, m => log(m));
             if (tunnelId is null)
             {
-                log("Could not list the existing tunnel — will try to find its credentials file by name instead.");
+                return (false,
+                    "Tunnel '" + tunnelName + "' already exists, but its ID could not be resolved — " +
+                    "there may be several tunnels with that name in the Cloudflare account. " +
+                    "Delete the duplicate tunnels in Cloudflare Zero Trust > Networks > Tunnels " +
+                    "(keep only the newest one), then press Retry — or create the tunnel with a new, unique name.");
             }
         }
 
-        log("Routing DNS " + domain + " to tunnel '" + tunnelName + "'...");
+        if (string.IsNullOrWhiteSpace(tunnelId))
+        {
+            return (false,
+                "tunnel create finished but no tunnel ID was found in its output, so DNS cannot be routed safely. " +
+                "Press Retry, or delete the tunnel in the Cloudflare dashboard and create it again.");
+        }
+
+        // v0.3.4 fix: route DNS by tunnel ID, not by name. The old code
+        // routed by name even though the new tunnel's ID was already
+        // parsed above — with a duplicate name in the account, cloudflared
+        // resolved the name to the OLDEST tunnel, so local.myzone.id was
+        // routed to a dead tunnel and /health answered Cloudflare Error
+        // 1033 while the new tunnel was actually connected.
+        log("Routing DNS " + domain + " to tunnel '" + tunnelName + "' (" + tunnelId + ")...");
         var (exit2, output2) = await PortableTools.RunCommandAsync(
-            cloudflared, CloudflareAuth.ConfigArgs("Portable") + "tunnel route dns \"" + tunnelName + "\" \"" + domain + "\"",
+            cloudflared, CloudflareAuth.ConfigArgs("Portable") + "tunnel route dns \"" + tunnelId + "\" \"" + domain + "\"",
             PortableTools.DataRoot, log, timeoutSeconds: 300);
         if (exit2 != 0)
         {
             return (false, "tunnel route dns failed (exit " + exit2 + "). Output: " + (output2 ?? string.Empty).Trim());
         }
 
-        tunnelId ??= CloudflareAuth.ParseTunnelId(output2 ?? string.Empty);
+        // Verify the route actually landed on the tunnel we just created /
+        // reused — cloudflared reports the routed tunnel ID in its output.
+        var routedId = CloudflareAuth.ParseTunnelId(output2 ?? string.Empty);
+        if (routedId is not null && !string.Equals(routedId, tunnelId, StringComparison.OrdinalIgnoreCase))
+        {
+            return (false,
+                "DNS for " + domain + " was routed to a DIFFERENT tunnel (" + routedId + ") than the one just " +
+                (reused ? "reused" : "created") + " (" + tunnelId + "). There are duplicate tunnels named '" + tunnelName +
+                "' in the Cloudflare account. Delete the old duplicates in Cloudflare Zero Trust > Networks > Tunnels, " +
+                "delete the DNS record for " + domain + ", then press Retry.");
+        }
 
         // Locate the credentials file: by tunnel ID first, then the newest
         // *.json created during this step, then the single-candidate fallback.
@@ -186,14 +218,14 @@ public sealed class SetupService
             }
         }
 
-        var configPath = CloudflareAuth.WriteTunnelConfig(tunnelName, domain, mcpPort, creds, "Portable");
-        var (valid, validDetail) = CloudflareAuth.ValidateConfig("Portable");
+        var configPath = CloudflareAuth.WriteTunnelConfig(tunnelName, domain, mcpPort, creds, "Portable", tunnelId);
+        var (valid, validDetail) = CloudflareAuth.ValidateConfig("Portable", domain, tunnelId, mcpPort);
         if (!valid)
         {
             return (false, "Tunnel created and routed, but the written config is not valid: " + validDetail + ". Press Retry.");
         }
 
-        return (true, "Tunnel '" + tunnelName + "' " + (reused ? "reused" : "created") + " and routed to " + domain +
+        return (true, "Tunnel '" + tunnelName + "' (" + tunnelId + ") " + (reused ? "reused" : "created") + " and routed to " + domain +
             ". Config verified: " + configPath + " (ingress " + domain + " -> http://127.0.0.1:" + mcpPort + ").");
     }
 
