@@ -199,7 +199,7 @@ public static class CloudflareAuth
     /// `tunnel create` then writes no credentials file). Returns null
     /// when the tunnel is not listed.
     /// </summary>
-    public static async Task<string?> GetTunnelIdFromListAsync(string tunnelName)
+    public static async Task<string?> GetTunnelIdFromListAsync(string tunnelName, Action<string>? log = null)
     {
         try
         {
@@ -218,15 +218,64 @@ public static class CloudflareAuth
                 return null;
             }
 
+            var matches = new List<(string Id, DateTimeOffset? Created)>();
             foreach (var item in doc.RootElement.EnumerateArray())
             {
                 var name = item.TryGetProperty("name", out var n) ? n.GetString() : null;
-                if (string.Equals(name, tunnelName, StringComparison.OrdinalIgnoreCase) &&
-                    item.TryGetProperty("id", out var id))
+                if (!string.Equals(name, tunnelName, StringComparison.OrdinalIgnoreCase) ||
+                    !item.TryGetProperty("id", out var id) ||
+                    string.IsNullOrWhiteSpace(id.GetString()))
                 {
-                    return id.GetString();
+                    continue;
                 }
+
+                DateTimeOffset? created = null;
+                foreach (var field in new[] { "created_at", "createdAt", "created" })
+                {
+                    if (item.TryGetProperty(field, out var c) &&
+                        c.ValueKind == System.Text.Json.JsonValueKind.String &&
+                        DateTimeOffset.TryParse(c.GetString(), out var parsed))
+                    {
+                        created = parsed;
+                        break;
+                    }
+                }
+
+                matches.Add((id.GetString()!, created));
             }
+
+            if (matches.Count == 0)
+            {
+                return null;
+            }
+
+            if (matches.Count == 1)
+            {
+                return matches[0].Id;
+            }
+
+            // v0.3.4 fix: the old code returned the FIRST tunnel with a
+            // matching name. With duplicate names (easy to accumulate after
+            // deleting data\ and re-running Setup), that first match is the
+            // OLDEST tunnel, so DNS was routed and credentials attached to
+            // the wrong tunnel (Cloudflare Error 1033). Prefer the newest
+            // tunnel by creation date; when no creation date is available,
+            // FAIL (null) instead of silently picking the old one.
+            log?.Invoke("Found " + matches.Count + " tunnels named '" + tunnelName +
+                "' in the Cloudflare account; using the newest one.");
+            var newest = matches
+                .Where(m => m.Created.HasValue)
+                .OrderByDescending(m => m.Created!.Value)
+                .FirstOrDefault();
+            if (newest.Id is not null)
+            {
+                return newest.Id;
+            }
+
+            log?.Invoke("Could not tell which '" + tunnelName + "' tunnel is the newest " +
+                "(no creation date in `tunnel list`). Delete the duplicate tunnels in " +
+                "Cloudflare Zero Trust > Networks > Tunnels and try again.");
+            return null;
         }
         catch
         {
@@ -245,7 +294,7 @@ public static class CloudflareAuth
     /// (bug 8: the old check only looked at config.yml itself).
     /// Returns (ok, detail).
     /// </summary>
-    public static (bool Ok, string Detail) ValidateConfig(string mode)
+    public static (bool Ok, string Detail) ValidateConfig(string mode, string? expectedDomain = null, string? expectedTunnelId = null, int? expectedPort = null)
     {
         var configPath = EffectiveConfigPath(mode);
         if (!File.Exists(configPath))
@@ -256,6 +305,7 @@ public static class CloudflareAuth
         string? tunnel = null;
         string? creds = null;
         string? hostname = null;
+        int? servicePort = null;
         foreach (var rawLine in File.ReadLines(configPath))
         {
             var line = rawLine.Trim();
@@ -270,6 +320,15 @@ public static class CloudflareAuth
             else if (line.StartsWith("- hostname:", StringComparison.OrdinalIgnoreCase))
             {
                 hostname = line["- hostname:".Length..].Trim();
+            }
+            else if (line.StartsWith("service:", StringComparison.OrdinalIgnoreCase))
+            {
+                var service = line["service:".Length..].Trim();
+                var lastColon = service.LastIndexOf(':');
+                if (lastColon >= 0 && int.TryParse(service[(lastColon + 1)..], out var port))
+                {
+                    servicePort = port;
+                }
             }
         }
 
@@ -291,6 +350,50 @@ public static class CloudflareAuth
         if (string.IsNullOrWhiteSpace(hostname))
         {
             return (false, "config.yml has no ingress hostname: " + configPath);
+        }
+
+        // v0.3.4: when the caller knows what the config SHOULD contain,
+        // verify it instead of only checking that something exists. A
+        // config that points at the wrong tunnel/domain/port used to pass
+        // validation and only fail later as Cloudflare Error 1033.
+        if (!string.IsNullOrWhiteSpace(expectedDomain) &&
+            !string.Equals(hostname, expectedDomain, StringComparison.OrdinalIgnoreCase))
+        {
+            return (false, "config.yml ingress hostname '" + hostname + "' does not match expected domain '" +
+                expectedDomain + "': " + configPath);
+        }
+
+        var tunnelId = !string.IsNullOrWhiteSpace(expectedTunnelId) ? expectedTunnelId.Trim() : null;
+        if (tunnelId is not null)
+        {
+            if (!string.Equals(tunnel, tunnelId, StringComparison.OrdinalIgnoreCase))
+            {
+                return (false, "config.yml tunnel '" + tunnel + "' does not match expected tunnel ID '" +
+                    tunnelId + "'. The tunnel may have been created twice under the same name — " +
+                    "delete the duplicate tunnels in Cloudflare Zero Trust > Networks > Tunnels and try again: " + configPath);
+            }
+
+            if (!string.Equals(Path.GetFileName(creds), tunnelId + ".json", StringComparison.OrdinalIgnoreCase))
+            {
+                return (false, "config.yml credentials-file '" + creds + "' does not match tunnel ID '" +
+                    tunnelId + "' (expected <tunnel-id>.json): " + configPath);
+            }
+        }
+        else if (Guid.TryParse(tunnel, out _))
+        {
+            // The config identifies the tunnel by ID: the credentials file
+            // must be that tunnel's file.
+            if (!string.Equals(Path.GetFileName(creds), tunnel + ".json", StringComparison.OrdinalIgnoreCase))
+            {
+                return (false, "config.yml credentials-file '" + creds + "' does not match tunnel ID '" +
+                    tunnel + "' (expected <tunnel-id>.json): " + configPath);
+            }
+        }
+
+        if (expectedPort.HasValue && servicePort.HasValue && servicePort.Value != expectedPort.Value)
+        {
+            return (false, "config.yml ingress service port " + servicePort.Value + " does not match expected MCP port " +
+                expectedPort.Value + ": " + configPath);
         }
 
         return (true, configPath + " (tunnel " + tunnel + ", " + hostname + ")");
@@ -340,13 +443,16 @@ public static class CloudflareAuth
     /// Writes data\cloudflared\config.yml (or the legacy one) for a Named Tunnel.
     /// The credentials-file always points at the credentials file that was found.
     /// </summary>
-    public static string WriteTunnelConfig(string tunnelName, string domain, int port, string credentialsFile, string mode)
+    public static string WriteTunnelConfig(string tunnelName, string domain, int port, string credentialsFile, string mode, string? tunnelId = null)
     {
         var configPath = mode == "Legacy" ? LegacyConfigPath : PortableConfigPath;
         Directory.CreateDirectory(Path.GetDirectoryName(configPath)!);
+        // v0.3.4: write the tunnel ID when it is known. Writing only the
+        // name lets a duplicate tunnel name resolve to the WRONG (old)
+        // tunnel when the config is used again; the ID is unambiguous.
         var lines = new[]
         {
-            "tunnel: " + tunnelName,
+            "tunnel: " + (string.IsNullOrWhiteSpace(tunnelId) ? tunnelName : tunnelId.Trim()),
             "credentials-file: " + credentialsFile,
             "ingress:",
             "  - hostname: " + domain,
