@@ -5,12 +5,24 @@
 <h1 align="center">McpPilotUI</h1>
 
 <p align="center">
-  <a href="https://github.com/aozora-kenzu/McpPilotUI/actions/workflows/ci.yml"><img src="https://github.com/aozora-kenzu/McpPilotUI/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-  <a href="https://github.com/aozora-kenzu/McpPilotUI/releases/latest"><img src="https://img.shields.io/github/v/release/aozora-kenzu/McpPilotUI" alt="Release" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT" /></a>
-  <a href="https://dotnet.microsoft.com/download/dotnet/10.0"><img src="https://img.shields.io/badge/.NET-10.0-512BD4" alt=".NET 10" /></a>
-  <a href="https://github.com/aozora-kenzu/McpPilotUI/releases/latest"><img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6" alt="Windows" /></a>
-  <a href="https://github.com/aozora-kenzu/McpPilotUI/releases/latest"><img src="https://img.shields.io/badge/Portable-single%20exe-brightgreen" alt="Portable" /></a>
+  <a href="https://github.com/aozora-kenzu/McpPilotUI/actions/workflows/ci.yml"><img src="https://badges.botsec.dev/github/actions/workflow/status/aozora-kenzu/McpPilotUI/ci.yml?logo=githubactions&amp;logoColor=white" alt="CI" /></a>
+  <a href="https://github.com/aozora-kenzu/McpPilotUI/actions/workflows/release.yml"><img src="https://badges.botsec.dev/github/actions/workflow/status/aozora-kenzu/McpPilotUI/release.yml?logo=githubactions&amp;label=release&amp;logoColor=white" alt="Release build" /></a>
+  <a href="https://github.com/aozora-kenzu/McpPilotUI/releases"><img src="https://badges.botsec.dev/github/v/release/aozora-kenzu/McpPilotUI?logo=github&amp;logoColor=white" alt="Release" /></a>
+  <a href="https://github.com/aozora-kenzu/McpPilotUI/commits/main"><img src="https://badges.botsec.dev/github/last-commit/aozora-kenzu/McpPilotUI?logo=github&amp;logoColor=white" alt="Last commit" /></a>
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://badges.botsec.dev/github/license/aozora-kenzu/McpPilotUI?logo=github&amp;logoColor=white" alt="License" /></a>
+  <a href="https://github.com/aozora-kenzu/McpPilotUI/releases"><img src="https://badges.botsec.dev/github/downloads/aozora-kenzu/McpPilotUI/total?logo=github&amp;logoColor=white" alt="Total downloads" /></a>
+  <img src="https://badges.botsec.dev/badge/Windows-10%2F11-0078D4" alt="Windows 10/11" />
+  <img src="https://badges.botsec.dev/badge/.NET-10-512BD4?logo=dotnet&amp;logoColor=white" alt=".NET 10" />
+  <img src="https://badges.botsec.dev/badge/Avalonia-12.2-3fb950?logo=avaloniaui&amp;logoColor=white" alt="Avalonia 12.2" />
+</p>
+
+<p align="center">
+  <a href="https://t.me/AozoraKZ"><img src="https://badges.botsec.dev/badge/Telegram-2CA5E0?logo=telegram&amp;logoColor=white" alt="Telegram" /></a>
+  <a href="mailto:aozora@botsec.dev"><img src="https://badges.botsec.dev/badge/Email-D14836?logo=gmail&amp;logoColor=white" alt="Email" /></a>
+  <a href="https://botsec.dev"><img src="https://badges.botsec.dev/badge/Website-58a6ff?logo=googlechrome&amp;logoColor=white" alt="Website" /></a>
 </p>
 
 **McpPilotUI** is a portable Windows manager for a local MCP server
